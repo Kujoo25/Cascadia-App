@@ -27,8 +27,15 @@ import { ImpactAnalysisDialog } from '@/components/impact'
 import { Slot } from '@/ui/slot-registry'
 import { ItemHistoryTab } from '@/components/items/ItemHistoryTab'
 import { PhaseBadge } from '@/components/items/PhaseBadge'
-import { ImageGallery, useItemImages } from '@/components/vault'
-import { WorkInstructionsForPartPanel } from '@/components/work-instructions'
+import {
+  ImageGallery,
+  ItemFilePreviewPanel,
+  isDrawingFile,
+  useItemImages,
+  useItemPreviewableFiles,
+} from '@/components/vault'
+import { isModuleOn, useFeatureModules } from '@/hooks/useFeatureModules'
+import { getPartTabs } from '@/ui/part-tabs'
 import { CheckoutDialog } from '@/components/items/CheckoutDialog'
 import { resolveItemBranchActions } from '@/components/items/itemBranchActions'
 import {
@@ -77,6 +84,7 @@ import { useAlertDialog } from '@/hooks/useAlertDialog'
 import { useErrorHandler } from '@/hooks/useErrorHandler'
 import {
   branchDetailQuery,
+  createRequiresBranch,
   designDetailQuery,
   designStatusQuery,
   useInvalidateResources,
@@ -91,10 +99,29 @@ const tabGridCols = (
   isCreateMode: boolean,
   hasGallery: boolean,
   hasVariants: boolean,
+  hasDrawings: boolean,
+  moduleTabCount: number,
 ): string => {
   if (isCreateMode) return 'grid-cols-2'
-  const count = 5 + (hasGallery ? 1 : 0) + (hasVariants ? 1 : 0)
-  return { 5: 'grid-cols-5', 6: 'grid-cols-6', 7: 'grid-cols-7' }[count]!
+  // Details, Relationships, Sources and History always; the rest by what the
+  // part has and what module packages added.
+  const count =
+    4 +
+    (hasGallery ? 1 : 0) +
+    (hasVariants ? 1 : 0) +
+    (hasDrawings ? 1 : 0) +
+    moduleTabCount
+  return (
+    {
+      4: 'grid-cols-4',
+      5: 'grid-cols-5',
+      6: 'grid-cols-6',
+      7: 'grid-cols-7',
+      8: 'grid-cols-8',
+      9: 'grid-cols-9',
+      10: 'grid-cols-10',
+    }[count] ?? 'grid-flow-col auto-cols-fr'
+  )
 }
 
 // Default empty part for create mode
@@ -124,18 +151,20 @@ const createEmptyPart = (): Part => ({
  * `tab` enum from this list, so the URL contract and the rendered tabs
  * cannot drift apart; the `onValueChange` cast below is the one seam where
  * Radix's `string` meets it, and the triggers are rendered from the same
- * source of truth.
+ * source of truth. A module package adds its own with `registerPartTab`
+ * (`ui/part-tabs.ts`), which is why the tab type is a string.
  */
 export const PART_DETAIL_TABS = [
   'details',
   'gallery',
+  'drawings',
   'relationships',
   'variants',
   'sources',
-  'work-instructions',
   'history',
 ] as const
-export type PartDetailTab = (typeof PART_DETAIL_TABS)[number]
+/** One of the above, or the value of a tab a module package registered. */
+export type PartDetailTab = string
 
 /** What a create-mode save carries besides the part itself. */
 export interface PartSaveOptions {
@@ -199,6 +228,12 @@ export function PartDetail({
       initialPart || { ...createEmptyPart(), designId: defaultDesignId ?? '' },
   )
   const [isEditing, setIsEditing] = useState(isCreateMode)
+  const enabledModules = useFeatureModules()
+  // Tabs module packages add, minus those of a module this deployment has
+  // switched off.
+  const moduleTabs = getPartTabs().filter((tab) =>
+    isModuleOn(enabledModules, tab.module),
+  )
   const [isCheckoutDialogOpen, setIsCheckoutDialogOpen] = useState(false)
   const [isImpactDialogOpen, setIsImpactDialogOpen] = useState(false)
   const [attributes, setAttributes] = useState<Record<string, unknown>>(
@@ -293,7 +328,7 @@ export function PartDetail({
   const { data: designStatus = null } = useQuery(
     designStatusQuery(part.designId, isCreateMode && Boolean(part.designId)),
   )
-  const branchRequired = designStatus?.protection.phase === 'post-release'
+  const branchRequired = createRequiresBranch(designStatus)
 
   // A different design means a different set of branches.
   useEffect(() => {
@@ -381,6 +416,14 @@ export function PartDetail({
     },
   )
   const hasGallery = !isCreateMode && galleryImages.length > 0
+  const { drawings: drawingFiles } = useItemPreviewableFiles(
+    isCreateMode ? undefined : currentPart.id,
+    {
+      branchId: context.type === 'branch' ? context.branchId : undefined,
+      mainBranchId,
+    },
+  )
+  const hasDrawings = !isCreateMode && drawingFiles.length > 0
   // Every existing Part can start its family/variant configuration here.
   const hasVariants = !isCreateMode
 
@@ -785,14 +828,17 @@ export function PartDetail({
         {/* Tabs */}
         <Tabs
           value={activeTab}
-          onValueChange={(value) => onTabChange?.(value as PartDetailTab)}
+          onValueChange={(value) => onTabChange?.(value)}
           className="w-full"
         >
           <TabsList
-            className={`grid w-full ${tabGridCols(isCreateMode, hasGallery, hasVariants)}`}
+            className={`grid w-full ${tabGridCols(isCreateMode, hasGallery, hasVariants, hasDrawings, moduleTabs.length)}`}
           >
             <TabsTrigger value="details">Details</TabsTrigger>
             {hasGallery && <TabsTrigger value="gallery">Gallery</TabsTrigger>}
+            {hasDrawings && (
+              <TabsTrigger value="drawings">Drawings</TabsTrigger>
+            )}
             <TabsTrigger value="relationships">Relationships</TabsTrigger>
             {hasVariants && (
               <TabsTrigger value="variants">Variants</TabsTrigger>
@@ -800,11 +846,12 @@ export function PartDetail({
             {!isCreateMode && (
               <TabsTrigger value="sources">Sources</TabsTrigger>
             )}
-            {!isCreateMode && (
-              <TabsTrigger value="work-instructions">
-                Work Instructions
-              </TabsTrigger>
-            )}
+            {!isCreateMode &&
+              moduleTabs.map((tab) => (
+                <TabsTrigger key={tab.value} value={tab.value}>
+                  {tab.label}
+                </TabsTrigger>
+              ))}
             {!isCreateMode && (
               <TabsTrigger value="history">History</TabsTrigger>
             )}
@@ -953,6 +1000,32 @@ export function PartDetail({
             </TabsContent>
           )}
 
+          {/* Drawings Tab — drawing-category PDFs, for the workshop */}
+          {hasDrawings && currentPart.id && (
+            <TabsContent value="drawings" className="mt-6">
+              <Card>
+                <CardHeader>
+                  <CardTitle>Drawings</CardTitle>
+                  <CardDescription>
+                    PDF drawings attached to this part — click one to preview
+                  </CardDescription>
+                </CardHeader>
+                <CardContent>
+                  <ItemFilePreviewPanel
+                    itemId={currentPart.id}
+                    branchId={
+                      context.type === 'branch' ? context.branchId : undefined
+                    }
+                    mainBranchId={mainBranchId}
+                    fileFilter={isDrawingFile}
+                    emptyTitle="No drawing PDFs yet"
+                    emptyDescription="Attach a PDF and set its category to Drawing to show it here."
+                  />
+                </CardContent>
+              </Card>
+            </TabsContent>
+          )}
+
           {/* Relationships Tab — see PartRelationshipsTab */}
           <TabsContent value="relationships" className="mt-6 space-y-6">
             <PartRelationshipsTab
@@ -982,23 +1055,26 @@ export function PartDetail({
             <TabsContent value="sources" className="mt-6">
               <PartAmlSection
                 partMasterId={(currentPart.masterId ?? currentPart.id)!}
+                requireSupplier={currentPart.partType === 'Purchase'}
               />
             </TabsContent>
           )}
 
-          {/* Work Instructions Tab (only for existing parts) */}
-          {!isCreateMode && currentPart.id && (
-            <TabsContent value="work-instructions" className="mt-6">
-              <WorkInstructionsForPartPanel
-                partId={currentPart.id}
-                onError={(error) =>
-                  handleError(error, {
-                    title: 'Failed to load work instructions',
-                  })
-                }
-              />
-            </TabsContent>
-          )}
+          {/* Tabs module packages registered (only for existing parts) */}
+          {!isCreateMode &&
+            currentPart.id &&
+            moduleTabs.map((tab) => (
+              <TabsContent key={tab.value} value={tab.value} className="mt-6">
+                <tab.component
+                  partId={currentPart.id!}
+                  onError={(error) =>
+                    handleError(error, {
+                      title: `Failed to load ${tab.label.toLowerCase()}`,
+                    })
+                  }
+                />
+              </TabsContent>
+            ))}
 
           {/* History Tab (only for existing parts) */}
           {!isCreateMode && (

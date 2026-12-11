@@ -5,8 +5,11 @@ import { Hono } from 'hono'
 import { and, asc, eq, inArray, sql } from 'drizzle-orm'
 import { z } from 'zod'
 import { tagged } from '../adapter'
-import { rtmGapSchema, rtmTotalsSchema } from './designs'
 import type { ScopeGraphEdge, ScopeGraphNode } from '@/api/scope-graph'
+import {
+  moduleHiddenDesignIds,
+  moduleVisibleItemsCondition,
+} from '@/modules/visibility'
 import {
   ProgramService,
   memberAddSchema,
@@ -16,7 +19,6 @@ import {
 } from '@/services/ProgramService'
 import { CommitGraphService } from '@/services/CommitGraphService'
 import { DesignService } from '@/services/DesignService'
-import { RequirementsMatrixService } from '@/services/RequirementsMatrixService'
 import { AccessControlService } from '@/auth/AccessControlService'
 import { requirePermission } from '@/auth/server'
 import { NotFoundError, PermissionDeniedError } from '@/errors'
@@ -24,6 +26,7 @@ import { db } from '@/db'
 import { items } from '@/db/schema/items'
 import { notDeleted } from '@/db/filters'
 import { apiHandler, created } from '@/api/handler'
+import { mountRoutes } from '@/api/route-registry'
 import {
   designNodeId,
   makeDesignNode,
@@ -36,6 +39,26 @@ import {
 const adapt = tagged('Programs')
 
 const app = new Hono()
+
+/**
+ * The authority a branch-protection scope change takes: `system:manage`, the
+ * Administrator-only grant that already governs the rest of change control's
+ * configuration (item-type lifecycle assignment, which decides what is exempt
+ * from protection at all, lives behind it in the admin console).
+ *
+ * A program admin or a `programs:update` holder edits a program; neither may
+ * decide how much of its released baseline a protected main guards. Passed to
+ * the service as a callback so it runs only when the stored scope would
+ * actually change, inside the write's transaction — an ordinary edit that
+ * echoes the current scope back needs nothing extra.
+ */
+function branchProtectionScopeAuthority(request: Request) {
+  return {
+    authorizeBranchProtectionScopeChange: async () => {
+      await requirePermission(request, 'system', 'manage')
+    },
+  }
+}
 
 // GET /api/programs - pagination, sorting, filtering, optional status counts
 app.get(
@@ -141,14 +164,20 @@ app.post(
           description:
             'Programs are the permission boundary: the creator is not made a ' +
             'member, so add members with POST /api/v1/programs/:id/members. ' +
-            '`code` is unique system-wide.',
+            '`code` is unique system-wide. A `settings.branchProtectionScope` ' +
+            'other than `design` also requires `system:manage`, as does ' +
+            'changing it later through PUT.',
           responses: {
             201: { schema: z.object({ program: programResponseSchema }) },
           },
         },
       },
-      async ({ body: data, user }) => {
-        const program = await ProgramService.create(data, user.id)
+      async ({ body: data, request, user }) => {
+        const program = await ProgramService.create(
+          data,
+          user.id,
+          branchProtectionScopeAuthority(request),
+        )
 
         return created({ program })
       },
@@ -223,7 +252,15 @@ app.get(
         const nodes: Array<ScopeGraphNode> = [makeProgramNode(program, 0)]
         const edges: Array<ScopeGraphEdge> = []
 
-        const programDesigns = await DesignService.listByProgram(params.id)
+        // Designs and item types a switched-off feature module owns are
+        // neither drawn nor counted.
+        const everyDesign = await DesignService.listByProgram(params.id)
+        const hiddenDesigns = await moduleHiddenDesignIds(
+          everyDesign.map((d) => d.id),
+        )
+        const programDesigns = everyDesign.filter(
+          (d) => !hiddenDesigns.has(d.id),
+        )
         for (const design of programDesigns) {
           nodes.push(makeDesignNode(design, 1))
           edges.push(
@@ -247,6 +284,7 @@ app.get(
                     inArray(items.designId, designIds),
                     eq(items.isCurrent, true),
                     notDeleted(),
+                    moduleVisibleItemsCondition(),
                   ),
                 )
                 .groupBy(items.itemType)
@@ -254,67 +292,6 @@ app.get(
             : []
 
         return { nodes, edges, availableItemTypes: typeCounts }
-      },
-    ),
-  ),
-)
-
-// GET /api/programs/:id/requirements-rollup — one line per design, at main
-app.get(
-  '/:id/requirements-rollup',
-  adapt(
-    apiHandler<{ id: string }>(
-      {
-        openapi: {
-          summary: 'Requirements coverage across a program',
-          description:
-            "Every design of the program at its released view: how many requirements each holds and how many are allocated, satisfied, verified or carry a suspect claim, with the open gaps across the program, most important first. The figures are the totals of each design's requirements traceability matrix (GET /api/v1/designs/{id}/rtm).",
-          request: {
-            params: z.object({ id: z.string().uuid() }),
-          },
-          responses: {
-            200: {
-              schema: z.object({
-                programId: z.string().uuid(),
-                designs: z.array(
-                  rtmTotalsSchema.extend({
-                    designId: z.string().uuid(),
-                    designCode: z.string(),
-                    designName: z.string(),
-                    designType: z.string(),
-                  }),
-                ),
-                totals: rtmTotalsSchema,
-                openGaps: z.array(
-                  z.object({
-                    designId: z.string().uuid(),
-                    designCode: z.string(),
-                    requirementId: z.string().uuid(),
-                    itemNumber: z.string(),
-                    name: z.string().nullable(),
-                    priority: z.string().nullable(),
-                    gapType: rtmGapSchema,
-                  }),
-                ),
-                openGapsTotal: z.number().int(),
-              }),
-            },
-          },
-        },
-      },
-      async ({ params, request, user }) => {
-        // Same access rule as GET /api/programs/:id
-        const canAccess = await AccessControlService.canAccessProgram(
-          user.id,
-          params.id,
-        )
-        if (!canAccess) {
-          await requirePermission(request, 'programs', 'update')
-        }
-        const program = await ProgramService.getById(params.id)
-        if (!program) throw new NotFoundError('Program', params.id)
-
-        return RequirementsMatrixService.forProgram(params.id)
       },
     ),
   ),
@@ -336,8 +313,13 @@ app.put(
         },
         body: programUpdateSchema,
       },
-      async ({ params, body, user }) => {
-        const program = await ProgramService.update(params.id, body, user.id)
+      async ({ params, body, request, user }) => {
+        const program = await ProgramService.update(
+          params.id,
+          body,
+          user.id,
+          branchProtectionScopeAuthority(request),
+        )
         return { program }
       },
     ),
@@ -512,5 +494,9 @@ app.delete(
     ),
   ),
 )
+
+// What a module adds under a program — a coverage rollup, say. Each
+// contribution declares its full sub-path, `:id` included.
+mountRoutes(app, 'programs')
 
 export default app

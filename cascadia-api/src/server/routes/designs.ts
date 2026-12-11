@@ -2,12 +2,17 @@
 // Copyright (c) 2026 Cascadia PLM LLC
 
 import { Hono } from 'hono'
-import { and, asc, eq, ilike, inArray, or, sql } from 'drizzle-orm'
+import { and, asc, eq, ilike, inArray, notInArray, or, sql } from 'drizzle-orm'
 import { z } from 'zod'
 import { BRANCH_TYPES } from '@cascadia/commons/versioning/branch-types'
+import { referenceDesignatorKey } from '@cascadia/commons/types/bom'
 import { optionConditionKey } from '@cascadia/commons/types/variants'
-import { REQUIREMENT_SHEET_FIELDS } from '@cascadia/commons/import'
 import { tagged } from '../adapter'
+import {
+  requireBranchOfDesign,
+  requireCommitOfDesign,
+  requireTagOfDesign,
+} from './design-context'
 import type { ScopeGraphEdge, ScopeGraphNode } from '@/api/scope-graph'
 import type { BOMTreeNode, OrphanItem } from '@cascadia/commons/types/bom'
 import type { OptionCondition } from '@cascadia/commons/types/variants'
@@ -18,30 +23,22 @@ import {
   tagCreateSchema,
 } from '@/services/DesignService'
 import { CommitGraphService } from '@/services/CommitGraphService'
-import { CommitService } from '@/services/CommitService'
 import { ProgramService } from '@/services/ProgramService'
 import { BranchService } from '@/services/BranchService'
 import { ItemService } from '@/items/services/ItemService'
 import { CrossDesignReferenceService } from '@/services/CrossDesignReferenceService'
 import { UsageService } from '@/services/UsageService'
 import { VersionResolver } from '@/services/VersionResolver'
-import { RequirementsMatrixService } from '@/services/RequirementsMatrixService'
-import { SystemElementService } from '@/services/SystemElementService'
-import { parseSheetFormat, sheetResponse } from '@/import/sheet'
 import { ThreadCacheService } from '@/services/ThreadCacheService'
-import { RequirementService } from '@/services/RequirementService'
-import { VerificationService } from '@/services/VerificationService'
-import {
-  GapAnalysisService,
-  gapAnalysisRequestSchema,
-} from '@/services/GapAnalysisService'
 import { JobService } from '@/jobs/JobService'
 import { requirePermission } from '@/auth/server'
 import { likeContains } from '@/db/like-pattern'
 import { requireDesignAccess, requireItemAccess } from '@/auth/access'
 import { AccessControlService } from '@/auth/AccessControlService'
 import { NotFoundError, PermissionDeniedError, ValidationError } from '@/errors'
+import { disabledItemTypes, isItemTypeEnabled } from '@/modules/enablement'
 import { apiHandler, created, jsonResponse, parseQuery } from '@/api/handler'
+import { mountRoutes } from '@/api/route-registry'
 import {
   designNodeId,
   makeDesignNode,
@@ -172,22 +169,6 @@ async function requireReadableItems(userId: string, itemIds: Array<string>) {
 }
 
 /**
- * Assert a branch a request names is one of the design in its path.
- *
- * A branch belongs to one design, and a request naming one reads that
- * design's contents on it or writes onto it. Another design's branch would
- * carry the request past the design the path was checked against, so it is
- * answered as one that does not exist, and the refusal does not say which
- * branch ids are real.
- */
-async function requireBranchOfDesign(designId: string, branchId: string) {
-  const branch = await BranchService.getById(branchId)
-  if (branch?.designId !== designId) {
-    throw new NotFoundError('Branch', branchId)
-  }
-}
-
-/**
  * The cross-design reference `refId` names, when it is one this design holds.
  *
  * A reference belongs to the design holding it, and removing one is an edit
@@ -232,28 +213,6 @@ async function requireBomLineOfDesign(
     .limit(1)
     .then((r) => r.at(0))
   if (!line) throw new NotFoundError('ItemRelationship', relationshipId)
-}
-
-/**
- * `requireBranchOfDesign` for a tag. A tag names a commit of its own design,
- * so resolving at another design's tag reads that design's contents.
- */
-async function requireTagOfDesign(designId: string, tagId: string) {
-  const tag = await DesignService.getTag(tagId)
-  if (tag?.designId !== designId) {
-    throw new NotFoundError('Tag', tagId)
-  }
-}
-
-/**
- * `requireBranchOfDesign` for a commit. Resolving at a commit reads the
- * contents of whichever design it belongs to, as of that commit.
- */
-async function requireCommitOfDesign(designId: string, commitId: string) {
-  const commit = await CommitService.getById(commitId)
-  if (commit?.designId !== designId) {
-    throw new NotFoundError('Commit', commitId)
-  }
 }
 
 /**
@@ -434,7 +393,6 @@ app.get(
       if (designType) {
         mergedFilters.designType = [designType]
       }
-
       const result = await DesignService.search({
         programIds,
         limit,
@@ -630,6 +588,10 @@ app.get(
 
         nodes.push(makeDesignNode(design, 0))
 
+        // Types of a switched-off feature module are neither drawn nor
+        // offered as a filter.
+        const hiddenTypes = disabledItemTypes()
+
         // Parent program (upstream)
         if (direction !== 'down' && design.programId) {
           const program = await ProgramService.getById(design.programId)
@@ -659,6 +621,9 @@ app.get(
                 eq(items.designId, designId),
                 eq(items.isCurrent, true),
                 notDeleted(),
+                hiddenTypes.length > 0
+                  ? notInArray(items.itemType, hiddenTypes)
+                  : undefined,
                 itemTypeFilter.length > 0
                   ? inArray(items.itemType, itemTypeFilter)
                   : undefined,
@@ -723,6 +688,9 @@ app.get(
               eq(items.designId, designId),
               eq(items.isCurrent, true),
               notDeleted(),
+              hiddenTypes.length > 0
+                ? notInArray(items.itemType, hiddenTypes)
+                : undefined,
             ),
           )
           .groupBy(items.itemType)
@@ -1607,6 +1575,10 @@ app.get(
       // Check if this is a historical view (tag or commit)
       const isHistoricalView = tagId || commitId
 
+      // Types of a feature module the deployment switched off stay out of
+      // the listing in both views below.
+      const hiddenTypes = disabledItemTypes()
+
       let result: Array<Item> = []
       let total = 0
 
@@ -1621,6 +1593,7 @@ app.get(
           context,
           {
             itemType: type || undefined,
+            excludeItemTypes: hiddenTypes,
             state: stateFilter || undefined,
             search: search || undefined,
             limit,
@@ -1645,6 +1618,10 @@ app.get(
           eq(items.designId, designId),
           eq(items.isCurrent, true),
         ]
+
+        if (hiddenTypes.length > 0) {
+          conditions.push(notInArray(items.itemType, hiddenTypes))
+        }
 
         if (type) {
           conditions.push(eq(items.itemType, type))
@@ -2528,6 +2505,7 @@ app.get(
           findNumber?: number
           option?: OptionCondition | null
           targetMakeCode?: string | null
+          referenceDesignator?: string | null
         }>
       >()
       const hasParent = new Set<string>()
@@ -2580,7 +2558,13 @@ app.get(
           const resolvedTargetId = resolveItemId(rel.targetId)
 
           // Deduplicate by resolved source-target pair
-          const relKey = `${resolvedSourceId}:${resolvedTargetId}:${optionConditionKey(rel.option)}:${rel.targetMakeCode ?? ''}`
+          const relKey = JSON.stringify([
+            resolvedSourceId,
+            resolvedTargetId,
+            optionConditionKey(rel.option),
+            rel.targetMakeCode ?? '',
+            referenceDesignatorKey('BOM', rel.referenceDesignator),
+          ])
           if (addedRelationships.has(relKey)) continue
           addedRelationships.add(relKey)
 
@@ -2594,6 +2578,7 @@ app.get(
             findNumber: rel.findNumber ?? undefined,
             option: rel.option ?? null,
             targetMakeCode: rel.targetMakeCode ?? null,
+            referenceDesignator: rel.referenceDesignator ?? null,
           })
           hasParent.add(resolvedTargetId)
         }
@@ -2650,6 +2635,7 @@ app.get(
               node.relationshipId = c.relationshipId
               node.option = c.option ?? null
               node.targetMakeCode = c.targetMakeCode ?? null
+              node.referenceDesignator = c.referenceDesignator ?? null
             }
             return node
           })
@@ -2773,7 +2759,13 @@ app.get(
 
           // Add relationships
           for (const rel of childRels) {
-            const relKey = `${rel.sourceId}:${rel.targetId}:${optionConditionKey(rel.option)}:${rel.targetMakeCode ?? ''}`
+            const relKey = JSON.stringify([
+              rel.sourceId,
+              rel.targetId,
+              optionConditionKey(rel.option),
+              rel.targetMakeCode ?? '',
+              referenceDesignatorKey('BOM', rel.referenceDesignator),
+            ])
             if (!addedRelationships.has(relKey)) {
               addedRelationships.add(relKey)
               if (!childrenMap.has(rel.sourceId)) {
@@ -2786,6 +2778,7 @@ app.get(
                 findNumber: rel.findNumber ?? undefined,
                 option: rel.option ?? null,
                 targetMakeCode: rel.targetMakeCode ?? null,
+                referenceDesignator: rel.referenceDesignator ?? null,
               })
               hasParent.add(rel.targetId)
             }
@@ -2875,6 +2868,8 @@ app.get(
       // the parent check is what keeps children out of this list.
       const orphans: Array<OrphanItem> = allItems
         .filter((item) => {
+          // An item of a switched-off feature module has no page to open.
+          if (!isItemTypeEnabled(item.itemType)) return false
           if (item.itemType !== 'Part') return true
           return !hasParent.has(item.id) && item.inDesignStructure !== true
         })
@@ -2959,335 +2954,8 @@ app.post(
   ),
 )
 
-// =============================================
-// Routes with :designId parameter
-// =============================================
-
-// POST /api/designs/:designId/gap-analysis
-app.post(
-  '/:designId/gap-analysis',
-  adapt(
-    apiHandler<{ designId: string }, z.infer<typeof gapAnalysisRequestSchema>>(
-      {
-        // The five analysis routes below read a whole design — its
-        // requirements, their coverage and the gaps between them — and none of
-        // them declared an instance gate, so a member of any program could
-        // enumerate another program's requirements by naming its design id.
-        // The services behind them take a designId and check nothing
-        // themselves.
-        access: ({ params, user }) =>
-          requireDesignAccess(user.id, params.designId),
-        body: gapAnalysisRequestSchema,
-      },
-      async ({ body, params }) => {
-        const result = await GapAnalysisService.analyze({
-          designId: params.designId,
-          ...body,
-        })
-
-        return result
-      },
-    ),
-  ),
-)
-
-// GET /api/designs/:designId/gap-analysis
-app.get(
-  '/:designId/gap-analysis',
-  adapt(
-    apiHandler<{ designId: string }>(
-      {
-        access: ({ params, user }) =>
-          requireDesignAccess(user.id, params.designId),
-      },
-      async ({ params }) => {
-        const { designId } = params
-
-        // GET request runs with default settings
-        const result = await GapAnalysisService.analyze({ designId })
-
-        return result
-      },
-    ),
-  ),
-)
-
-// GET /api/designs/:designId/requirements-coverage
-app.get(
-  '/:designId/requirements-coverage',
-  adapt(
-    apiHandler<{ designId: string }>(
-      {
-        access: ({ params, user }) =>
-          requireDesignAccess(user.id, params.designId),
-      },
-      async ({ params }) => {
-        const { designId } = params
-        const coverage = await RequirementService.getCoverage(designId)
-
-        return coverage
-      },
-    ),
-  ),
-)
-
-// GET /api/designs/:designId/rtm — the requirements traceability matrix
-const rtmQuerySchema = z.object({
-  branch: z.string().uuid().optional(),
-  tag: z.string().uuid().optional(),
-  commit: z.string().uuid().optional(),
-})
-const rtmLinkSchema = z.object({
-  relationshipId: z.string().uuid(),
-  itemId: z.string().uuid(),
-  masterId: z.string().uuid(),
-  itemNumber: z.string(),
-  name: z.string().nullable(),
-  itemType: z.string(),
-  revision: z.string(),
-  state: z.string(),
-  suspect: z.boolean(),
-  suspectReasons: z.array(z.enum(['source_revised', 'target_revised'])),
-})
-/** An allocation carries the second hop when its target is a system element. */
-const rtmAllocationLinkSchema = rtmLinkSchema.extend({
-  realizedBy: z.array(rtmLinkSchema).optional(),
-})
-export const rtmGapSchema = z.enum([
-  'not_allocated',
-  'not_satisfied',
-  'not_verified',
-])
-export const rtmTotalsSchema = z.object({
-  total: z.number().int(),
-  allocated: z.number().int(),
-  satisfied: z.number().int(),
-  verified: z.number().int(),
-  suspect: z.number().int(),
-  gaps: z.object({
-    not_allocated: z.number().int(),
-    not_satisfied: z.number().int(),
-    not_verified: z.number().int(),
-  }),
-})
-export const requirementsMatrixSchema = z.object({
-  designId: z.string().uuid(),
-  designCode: z.string(),
-  designName: z.string(),
-  context: z.object({
-    type: z.enum(['released', 'branch', 'tag', 'commit']),
-    id: z.string().uuid().nullable(),
-  }),
-  rows: z.array(
-    z.object({
-      requirement: z.object({
-        id: z.string().uuid(),
-        masterId: z.string().uuid(),
-        itemNumber: z.string(),
-        name: z.string().nullable(),
-        revision: z.string(),
-        state: z.string(),
-        priority: z.string().nullable(),
-        requirementType: z.string().nullable(),
-        verificationMethod: z.string().nullable(),
-        verificationStatus: z.string().nullable(),
-      }),
-      allocatedTo: z.array(rtmAllocationLinkSchema),
-      satisfiedBy: z.array(rtmLinkSchema),
-      verifiedBy: z.array(
-        rtmLinkSchema.extend({
-          executionStatus: z.string().nullable(),
-          lastExecutedAt: z.string().nullable(),
-        }),
-      ),
-      verified: z.boolean(),
-      suspectCount: z.number().int(),
-      gaps: z.array(rtmGapSchema),
-    }),
-  ),
-  totals: rtmTotalsSchema,
-})
-
-app.get(
-  '/:designId/rtm',
-  adapt(
-    apiHandler<{ designId: string }>(
-      {
-        access: ({ params, user }) =>
-          requireDesignAccess(user.id, params.designId),
-        openapi: {
-          summary: 'Requirements traceability matrix for a design',
-          description:
-            'Every requirement of the design with what it is allocated to, what satisfies it and what verifies it, read at a version context: main as it stands when no context is given, else the branch, tag or commit named. Each link carries its suspect state, each row the one "verified" rule and its gaps, and the totals count rows. A tag is the compliance snapshot: claims are judged against the rows the tag holds.',
-          request: {
-            params: z.object({ designId: z.string().uuid() }),
-            query: rtmQuerySchema,
-          },
-          responses: {
-            200: { schema: requirementsMatrixSchema },
-          },
-        },
-      },
-      async ({ params, request }) => {
-        const { designId } = params
-        const query = parseQuery(request, rtmQuerySchema)
-        // The context is the query string's word, and the design check above
-        // says nothing about it — same rule as GET /:id/structure.
-        if (query.branch) await requireBranchOfDesign(designId, query.branch)
-        if (query.tag) await requireTagOfDesign(designId, query.tag)
-        if (query.commit) await requireCommitOfDesign(designId, query.commit)
-        const context = VersionResolver.parseContext({
-          designId,
-          branch: query.branch,
-          tag: query.tag,
-          commit: query.commit,
-        }) ?? { type: 'released', designId }
-        return RequirementsMatrixService.forDesign(designId, context)
-      },
-    ),
-  ),
-)
-
-// GET /api/designs/:designId/architecture — the system architecture
-// Recursive like the structure tree, and described the way that one is: the
-// subtree is `unknown[]` on the wire rather than a `$ref`, which the snapshot
-// would otherwise hoist every shared schema into.
-const architectureNodeSchema = z.object({
-  itemId: z.string().uuid(),
-  masterId: z.string().uuid(),
-  itemNumber: z.string(),
-  name: z.string().nullable(),
-  revision: z.string(),
-  state: z.string(),
-  elementKind: z.string().nullable(),
-  description: z.string().nullable(),
-  relationshipId: z.string().uuid().optional(),
-  realizedBy: z.array(rtmLinkSchema),
-  allocatedRequirements: z.array(rtmLinkSchema),
-  /** The elements this one decomposes into — nodes of this same shape. */
-  children: z.array(z.unknown()),
-})
-export const designArchitectureSchema = z.object({
-  designId: z.string().uuid(),
-  designCode: z.string(),
-  designName: z.string(),
-  context: z.object({
-    type: z.enum(['released', 'branch', 'tag', 'commit']),
-    id: z.string().uuid().nullable(),
-  }),
-  roots: z.array(architectureNodeSchema),
-  totals: z.object({
-    elements: z.number().int(),
-    realized: z.number().int(),
-    allocated: z.number().int(),
-    suspect: z.number().int(),
-  }),
-})
-
-app.get(
-  '/:designId/architecture',
-  adapt(
-    apiHandler<{ designId: string }>(
-      {
-        access: ({ params, user }) =>
-          requireDesignAccess(user.id, params.designId),
-        openapi: {
-          summary: 'System architecture of a design',
-          description:
-            "The DECOMPOSES tree of the design's system elements at a version context — main as it stands when no context is given, else the branch, tag or commit named — each element with the items that realize it and the requirements allocated to it. Links are resolved and judged the way the requirements matrix resolves and judges them.",
-          request: {
-            params: z.object({ designId: z.string().uuid() }),
-            query: rtmQuerySchema,
-          },
-          responses: {
-            200: { schema: designArchitectureSchema },
-          },
-        },
-      },
-      async ({ params, request }) => {
-        const { designId } = params
-        const query = parseQuery(request, rtmQuerySchema)
-        if (query.branch) await requireBranchOfDesign(designId, query.branch)
-        if (query.tag) await requireTagOfDesign(designId, query.tag)
-        if (query.commit) await requireCommitOfDesign(designId, query.commit)
-        const context = VersionResolver.parseContext({
-          designId,
-          branch: query.branch,
-          tag: query.tag,
-          commit: query.commit,
-        }) ?? { type: 'released', designId }
-        return SystemElementService.forDesign(designId, context)
-      },
-    ),
-  ),
-)
-
-// GET /api/designs/:designId/requirements-export — the requirements as a sheet
-// the requirements import reads back: every import field but the revision,
-// the parent by item number. CSV by default, XLSX with `format=xlsx`.
-app.get(
-  '/:designId/requirements-export',
-  adapt(
-    apiHandler<{ designId: string }>(
-      {
-        permission: ['requirements', 'read'],
-        access: ({ params, user }) =>
-          requireDesignAccess(user.id, params.designId),
-      },
-      async ({ params, request }) => {
-        const design = await DesignService.getById(params.designId)
-        if (!design) throw new NotFoundError('Design', params.designId)
-        const url = new URL(request.url, 'http://localhost')
-        const format = parseSheetFormat(url.searchParams.get('format'))
-        const rows = await RequirementService.exportRows(params.designId)
-        return sheetResponse({
-          fields: REQUIREMENT_SHEET_FIELDS,
-          rows: rows.map((row) => ({ ...row })),
-          format,
-          fileName: `${design.code}-requirements`,
-          sheetName: 'Requirements',
-        })
-      },
-    ),
-  ),
-)
-
-// GET /api/designs/:designId/test-coverage
-app.get(
-  '/:designId/test-coverage',
-  adapt(
-    apiHandler<{ designId: string }>(
-      {
-        access: ({ params, user }) =>
-          requireDesignAccess(user.id, params.designId),
-      },
-      async ({ params }) => {
-        const { designId } = params
-        const coverage = await VerificationService.getTestCoverage(designId)
-
-        return { coverage }
-      },
-    ),
-  ),
-)
-
-// GET /api/designs/:designId/verification-gaps
-app.get(
-  '/:designId/verification-gaps',
-  adapt(
-    apiHandler<{ designId: string }>(
-      {
-        access: ({ params, user }) =>
-          requireDesignAccess(user.id, params.designId),
-      },
-      async ({ params }) => {
-        const { designId } = params
-        const gaps = await VerificationService.getVerificationGaps(designId)
-
-        return { gaps }
-      },
-    ),
-  ),
-)
+// What a module adds under a design — the architecture read, say. Each
+// contribution declares its full sub-path, `:designId` included.
+mountRoutes(app, 'designs')
 
 export default app

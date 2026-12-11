@@ -164,6 +164,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/cad-settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getApiV1AdminCadSettings"];
+        put?: never;
+        post: operations["postApiV1AdminCadSettings"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/cad-settings/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["postApiV1AdminCadSettingsTest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/component-catalog": {
         parameters: {
             query?: never;
@@ -462,6 +494,23 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["postApiV1AiChat"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ai/confirmations/respond": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Approve or cancel a write the assistant previewed */
+        post: operations["postApiV1AiConfirmationsRespond"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1457,6 +1506,170 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/design-engine/sessions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getApiV1DesignEngineSessions"];
+        put?: never;
+        post: operations["postApiV1DesignEngineSessions"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/design-engine/sessions/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getApiV1DesignEngineSessionsById"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["patchApiV1DesignEngineSessionsById"];
+        trace?: never;
+    };
+    "/api/v1/design-engine/sessions/{id}/files": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getApiV1DesignEngineSessionsByIdFiles"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/design-engine/sessions/{id}/files/{fileId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getApiV1DesignEngineSessionsByIdFilesByFileId"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/design-engine/sessions/{id}/fork": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["postApiV1DesignEngineSessionsByIdFork"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/design-engine/sessions/{id}/materialize": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getApiV1DesignEngineSessionsByIdMaterialize"];
+        put?: never;
+        post: operations["postApiV1DesignEngineSessionsByIdMaterialize"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/design-engine/sessions/{id}/snapshots": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getApiV1DesignEngineSessionsByIdSnapshots"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/design-engine/sessions/{id}/snapshots/{snapshotId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getApiV1DesignEngineSessionsByIdSnapshotsBySnapshotId"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/design-engine/sessions/{id}/stream": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["postApiV1DesignEngineSessionsByIdStream"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/design-engine/sessions/{id}/variant": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start a variant of a finished design session
+         * @description Creates a new session that begins with the requirements, BOM and geometry of a materialized session and one sentence saying what is different. It re-enters at requirements; parts the change leaves alone are shared with the source design.
+         */
+        post: operations["postApiV1DesignEngineSessionsByIdVariant"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/designs": {
         parameters: {
             query?: never;
@@ -1502,12 +1715,96 @@ export interface paths {
         };
         /**
          * System architecture of a design
-         * @description The DECOMPOSES tree of the design's system elements at a version context — main as it stands when no context is given, else the branch, tag or commit named — each element with the items that realize it and the requirements allocated to it. Links are resolved and judged the way the requirements matrix resolves and judges them.
+         * @description The DECOMPOSES tree of the design's system elements at a version context — main as it stands when no context is given, else the branch, tag or commit named — each element with its ports, the items that realize it and the requirements allocated to it; the design's interfaces with the ports they attach to; and the saved layout of the block diagram. Links are resolved and judged the way the requirements matrix resolves and judges them.
          */
         get: operations["getApiV1DesignsByDesignIdArchitecture"];
         put?: never;
         post?: never;
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/designs/{designId}/architecture/interface-ends/{relationshipId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Detach an interface from a system element
+         * @description Removes one end, named by the relationshipId the architecture read lists it under at the context being edited. The interface itself stays.
+         */
+        delete: operations["deleteApiV1DesignsByDesignIdArchitectureInterfaceEndsByRelationshipId"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/designs/{designId}/architecture/interfaces": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create an interface joining system elements
+         * @description Creates an Interface item in the design and attaches it to each end — the block diagram's "draw a line". An end names an element and either one of its ports or a port to create on it; each end names a different element, and an interface may have more than two (a bus). Creating a port is an edit of that element and needs it to be editable; attaching is an edit of the interface alone. Pass branchId to write inside an ECO.
+         */
+        post: operations["postApiV1DesignsByDesignIdArchitectureInterfaces"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/designs/{designId}/architecture/interfaces/{interfaceId}/ends": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Attach an interface to one more system element
+         * @description Adds an end to an existing interface — how a line becomes a bus. Refused when the interface already attaches to that element. Pass branchId to write inside an ECO, where the interface must be editable on that branch.
+         */
+        post: operations["postApiV1DesignsByDesignIdArchitectureInterfacesByInterfaceIdEnds"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/designs/{designId}/architecture/layout": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Save the block positions of a design's architecture diagram
+         * @description Saves positions keyed by master id — of a system element, relative to the block it sits inside, or of an interface drawn as a bus node. Merged into what is stored: a block not named keeps its position. Presentation only: one layout per design, shared by every branch and tag, unversioned and outside change control — no checkout is needed to move a block.
+         */
+        put: operations["putApiV1DesignsByDesignIdArchitectureLayout"];
+        post?: never;
+        /**
+         * Reset the layout of a design's architecture diagram
+         * @description Forgets every saved block position, so the diagram arranges itself automatically again.
+         */
+        delete: operations["deleteApiV1DesignsByDesignIdArchitectureLayout"];
         options?: never;
         head?: never;
         patch?: never;
@@ -2302,7 +2599,7 @@ export interface paths {
         put?: never;
         /**
          * Queue a CAD file for mesh conversion
-         * @description STEP (.step/.stp) and IGES (.iges/.igs) only. Returns 202 with the id of a background job — poll GET /api/v1/jobs/:id for its result; the STL and GLB appear as new files on the target item when it completes. The body is optional: an absent or unparseable one runs on the defaults below.
+         * @description STEP (.step/.stp) and IGES (.iges/.igs) only. Returns 202 with the id of a background job — poll GET /api/v1/jobs/:id for its result; the requested meshes (GLB and/or STL) appear as new files on the target item when it completes. The body is optional: an absent or unparseable one runs on the defaults below.
          */
         post: operations["postApiV1FilesByFileIdConvert"];
         delete?: never;
@@ -2469,6 +2766,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /**
+         * Import documents from a sheet
+         * @description Queues the import as a background job and answers 202 with its id. Poll `GET /api/v1/jobs/{id}` (also given in the `Location` header) for its status and progress; once it completes, the job's `result` is the import's row-by-row outcome (`ImportResult`). There is no row limit. Runs on the jobs worker: answers 503 when the job queue cannot be reached.
+         */
         post: operations["postApiV1ImportDocuments"];
         delete?: never;
         options?: never;
@@ -2485,6 +2786,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /**
+         * Import issues from a sheet
+         * @description Queues the import as a background job and answers 202 with its id. Poll `GET /api/v1/jobs/{id}` (also given in the `Location` header) for its status and progress; once it completes, the job's `result` is the import's row-by-row outcome (`ImportResult`). There is no row limit. Runs on the jobs worker: answers 503 when the job queue cannot be reached.
+         */
         post: operations["postApiV1ImportIssues"];
         delete?: never;
         options?: never;
@@ -2501,6 +2806,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /**
+         * Import parts and their BOM from a sheet
+         * @description Queues the import as a background job and answers 202 with its id. Poll `GET /api/v1/jobs/{id}` (also given in the `Location` header) for its status and progress; once it completes, the job's `result` is the import's row-by-row outcome (`BomImportResult`). There is no row limit. Runs on the jobs worker: answers 503 when the job queue cannot be reached.
+         */
         post: operations["postApiV1ImportParts"];
         delete?: never;
         options?: never;
@@ -2517,6 +2826,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /**
+         * Import requirements and their hierarchy from a sheet
+         * @description Queues the import as a background job and answers 202 with its id. Poll `GET /api/v1/jobs/{id}` (also given in the `Location` header) for its status and progress; once it completes, the job's `result` is the import's row-by-row outcome (`ImportRequirementsResult`). There is no row limit. Runs on the jobs worker: answers 503 when the job queue cannot be reached.
+         */
         post: operations["postApiV1ImportRequirements"];
         delete?: never;
         options?: never;
@@ -2588,6 +2901,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/interfaces/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getApiV1InterfacesById"];
+        put: operations["putApiV1InterfacesById"];
+        post?: never;
+        delete: operations["deleteApiV1InterfacesById"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/issues/{id}": {
         parameters: {
             query?: never;
@@ -2611,6 +2940,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /**
+         * List items
+         * @description Lists one design’s items at a version context (`designId`, with `branch`, `commit` or `tag`), or, without `designId`, searches one item type across the designs the caller can read (narrowed by `programId`). `includeFileSummary=true` adds `fileSummary`, keyed by item id: how many files each listed item has, by category and by extension — counted exactly as `GET /api/v1/items/{itemId}/files` would list them in the same version context, so a file uploaded on an open change-order branch is counted on that branch and nowhere else.
+         */
         get: operations["getApiV1Items"];
         put?: never;
         /**
@@ -2669,6 +3002,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /**
+         * Create many items in one request
+         * @description Queues the batch as a background job and answers 202 with its id. Poll `GET /api/v1/jobs/{id}` (also given in the `Location` header); once it completes, the job's `result` is `{ created, errors }` — every created item, and every row that failed with the reason. There is no size limit. The whole batch is authorized before it is queued: the create permission for each item type in it, access to every design and branch it names, and `system:manage` for `bypassBranchProtection`. Runs on the jobs worker: answers 503 when the job queue cannot be reached.
+         */
         post: operations["postApiV1ItemsBatchCreate"];
         delete?: never;
         options?: never;
@@ -2795,7 +3132,7 @@ export interface paths {
         get: operations["getApiV1ItemsById"];
         /**
          * Update an item
-         * @description The body is validated against the update schema of the stored item’s own type — resolved at request time, so no single static schema can be documented here. Type-invalid values are rejected with 400 and `fieldErrors`; fields outside the type’s schema (including server-managed columns) are stripped. See the per-type `*UpdateSchema` shapes in the type-specific routes. All schemas accept `commitMessage` for branch saves.
+         * @description The body is validated against the update schema of the stored item’s own type — resolved at request time, so no single static schema can be documented here. Type-invalid values are rejected with 400 and `fieldErrors`, and so are fields outside the type’s schema — except the keys an item read returns (`id`, `revision`, `createdAt` and the other server-managed columns), which may be echoed back and are ignored. See the per-type `*UpdateSchema` shapes in the type-specific routes. All schemas accept `commitMessage` for branch saves.
          */
         put: operations["putApiV1ItemsById"];
         post?: never;
@@ -3486,23 +3823,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/packages": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** List optional packages and whether they are enabled */
-        get: operations["getApiV1Packages"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/parts/{id}": {
         parameters: {
             query?: never;
@@ -3517,6 +3837,54 @@ export interface paths {
         post?: never;
         /** Delete a part */
         delete: operations["deleteApiV1PartsById"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/parts/{id}/generate-cad": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["postApiV1PartsByIdGenerateCad"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/parts/{id}/generate-cad/assess": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["postApiV1PartsByIdGenerateCadAssess"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/parts/{id}/generate-cad/convert": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["postApiV1PartsByIdGenerateCadConvert"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -3787,7 +4155,7 @@ export interface paths {
         put?: never;
         /**
          * Create a program
-         * @description Programs are the permission boundary: the creator is not made a member, so add members with POST /api/v1/programs/:id/members. `code` is unique system-wide.
+         * @description Programs are the permission boundary: the creator is not made a member, so add members with POST /api/v1/programs/:id/members. `code` is unique system-wide. A `settings.branchProtectionScope` other than `design` also requires `system:manage`, as does changing it later through PUT.
          */
         post: operations["postApiV1Programs"];
         delete?: never;
@@ -4624,6 +4992,47 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/system-elements/{id}/ports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Add a port to a system element
+         * @description A port is a named connection point on the element that interfaces attach to. Its id is assigned here and never changes, so attachments survive a rename and a revision. Port names are unique within an element. Pass branchId to write inside an ECO.
+         */
+        post: operations["postApiV1SystemElementsByIdPorts"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/system-elements/{id}/ports/{portId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Rename a port or change its direction */
+        put: operations["putApiV1SystemElementsByIdPortsByPortId"];
+        post?: never;
+        /**
+         * Remove a port from a system element
+         * @description An interface still attached to the port is left alone and reads as attached to a missing port until it is re-attached or detached. Pass branchId as a query parameter to write inside an ECO.
+         */
+        delete: operations["deleteApiV1SystemElementsByIdPortsByPortId"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/system-elements/{id}/realized-by": {
         parameters: {
             query?: never;
@@ -5108,6 +5517,26 @@ export interface paths {
         patch: operations["patchApiV1WorkInstructionsByIdParts"];
         trace?: never;
     };
+    "/api/v1/work-instructions/{id}/resolve-models": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Resolve the parts in this template's assembly steps to their current 3D models
+         * @description For every part named by an assembly block in any step, the viewable CAD file the part currently shows (the one its own page defaults to), keyed by the part id the block stores. A part with no viewable model, a deleted part, or a part the caller may not read resolves to null. Fetch a model from `/api/v1/files/{fileId}/download`.
+         */
+        get: operations["getApiV1WorkInstructionsByIdResolveModels"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/work-instructions/{id}/resolve-parametric": {
         parameters: {
             query?: never;
@@ -5383,6 +5812,26 @@ export interface paths {
         put?: never;
         /** Re-freeze a traveler line from its template (only while unexecuted) */
         post: operations["postApiV1WorkOrdersByIdInstructionsByInstructionIdRefresh"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/work-orders/{id}/instructions/{instructionId}/resolve-models": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Resolve the parts in the snapshot's assembly steps to their current 3D models
+         * @description The traveler counterpart of the template's resolve-models: the frozen snapshot names the parts, and each resolves to the model it shows now. A part with no viewable model, a deleted part, or a part the caller may not read resolves to null.
+         */
+        get: operations["getApiV1WorkOrdersByIdInstructionsByInstructionIdResolveModels"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -5931,11 +6380,11 @@ export interface operations {
                         model: string;
                         monthlyTokenBudget?: number;
                         /** @enum {string} */
-                        provider: "openai" | "anthropic" | "gemini" | "ollama";
+                        provider: "openai" | "deepseek" | "anthropic" | "gemini" | "ollama";
                     };
                     enabled: boolean;
                     /** @enum {string} */
-                    provider: "openai" | "anthropic" | "gemini" | "ollama";
+                    provider: "openai" | "deepseek" | "anthropic" | "gemini" | "ollama";
                 };
             };
         };
@@ -5960,7 +6409,7 @@ export interface operations {
                     apiKey?: string;
                     baseURL?: string;
                     /** @enum {string} */
-                    provider: "openai" | "anthropic" | "gemini" | "ollama";
+                    provider: "openai" | "deepseek" | "anthropic" | "gemini" | "ollama";
                 };
             };
         };
@@ -6003,7 +6452,7 @@ export interface operations {
                     baseURL?: string;
                     model: string;
                     /** @enum {string} */
-                    provider: "openai" | "anthropic" | "gemini" | "ollama";
+                    provider: "openai" | "deepseek" | "anthropic" | "gemini" | "ollama";
                 };
             };
         };
@@ -6171,6 +6620,62 @@ export interface operations {
             500: components["responses"]["ServerError"];
         };
     };
+    getApiV1AdminCadSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            400: components["responses"]["ValidationError"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["ServerError"];
+        };
+    };
+    postApiV1AdminCadSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    enabled: boolean;
+                    maxIterations?: number;
+                    scriptTimeoutSeconds?: number;
+                };
+            };
+        };
+        responses: {
+            400: components["responses"]["ValidationError"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["ServerError"];
+        };
+    };
+    postApiV1AdminCadSettingsTest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            400: components["responses"]["ValidationError"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["ServerError"];
+        };
+    };
     getApiV1AdminComponentCatalog: {
         parameters: {
             query?: never;
@@ -6201,17 +6706,31 @@ export interface operations {
                     categoryId: string;
                     description?: string | null;
                     designNotes?: string | null;
-                    dimensions?: {
+                    dimensions?: ({
                         depth?: number;
                         diameter?: number;
                         height?: number;
                         weight?: number;
                         width?: number;
-                    } | null;
+                    } & {
+                        [key: string]: unknown;
+                    }) | null;
                     electrical?: {
+                        anyPinPeripherals?: boolean;
                         current?: string | null;
                         interface?: string | null;
+                        logicVoltage?: number;
                         pinout?: string | null;
+                        pins?: {
+                            capabilities?: ("adc" | "dac" | "pwm" | "i2c_sda" | "i2c_scl" | "spi" | "uart_tx" | "uart_rx" | "input_only" | "strapping" | "reserved")[];
+                            frameworkPin?: string;
+                            /** @enum {string} */
+                            kind: "io" | "input" | "output" | "power_in" | "power_out" | "ground" | "passive";
+                            label: string;
+                            note?: string;
+                            voltage?: number;
+                        }[];
+                        platformBoard?: string;
                         power?: string | null;
                         voltage?: string | null;
                     } | null;
@@ -6221,13 +6740,15 @@ export interface operations {
                      */
                     entryType?: "component" | "raw_stock";
                     /** @default [] */
-                    mountingFeatures?: {
+                    mountingFeatures?: ({
                         /** @default {} */
                         specs?: {
                             [key: string]: unknown;
                         };
                         type: string;
-                    }[];
+                    } & {
+                        [key: string]: unknown;
+                    })[];
                     name: string;
                     /** @default {} */
                     specs?: {
@@ -6363,17 +6884,31 @@ export interface operations {
                         categorySlug?: string;
                         description?: string | null;
                         designNotes?: string | null;
-                        dimensions?: {
+                        dimensions?: ({
                             depth?: number;
                             diameter?: number;
                             height?: number;
                             weight?: number;
                             width?: number;
-                        } | null;
+                        } & {
+                            [key: string]: unknown;
+                        }) | null;
                         electrical?: {
+                            anyPinPeripherals?: boolean;
                             current?: string | null;
                             interface?: string | null;
+                            logicVoltage?: number;
                             pinout?: string | null;
+                            pins?: {
+                                capabilities?: ("adc" | "dac" | "pwm" | "i2c_sda" | "i2c_scl" | "spi" | "uart_tx" | "uart_rx" | "input_only" | "strapping" | "reserved")[];
+                                frameworkPin?: string;
+                                /** @enum {string} */
+                                kind: "io" | "input" | "output" | "power_in" | "power_out" | "ground" | "passive";
+                                label: string;
+                                note?: string;
+                                voltage?: number;
+                            }[];
+                            platformBoard?: string;
                             power?: string | null;
                             voltage?: string | null;
                         } | null;
@@ -6383,13 +6918,15 @@ export interface operations {
                          */
                         entryType?: "component" | "raw_stock";
                         /** @default [] */
-                        mountingFeatures?: {
+                        mountingFeatures?: ({
                             /** @default {} */
                             specs?: {
                                 [key: string]: unknown;
                             };
                             type: string;
-                        }[];
+                        } & {
+                            [key: string]: unknown;
+                        })[];
                         name: string;
                         /** @default {} */
                         specs?: {
@@ -6456,17 +6993,31 @@ export interface operations {
                     categoryId?: string;
                     description?: string | null;
                     designNotes?: string | null;
-                    dimensions?: {
+                    dimensions?: ({
                         depth?: number;
                         diameter?: number;
                         height?: number;
                         weight?: number;
                         width?: number;
-                    } | null;
+                    } & {
+                        [key: string]: unknown;
+                    }) | null;
                     electrical?: {
+                        anyPinPeripherals?: boolean;
                         current?: string | null;
                         interface?: string | null;
+                        logicVoltage?: number;
                         pinout?: string | null;
+                        pins?: {
+                            capabilities?: ("adc" | "dac" | "pwm" | "i2c_sda" | "i2c_scl" | "spi" | "uart_tx" | "uart_rx" | "input_only" | "strapping" | "reserved")[];
+                            frameworkPin?: string;
+                            /** @enum {string} */
+                            kind: "io" | "input" | "output" | "power_in" | "power_out" | "ground" | "passive";
+                            label: string;
+                            note?: string;
+                            voltage?: number;
+                        }[];
+                        platformBoard?: string;
                         power?: string | null;
                         voltage?: string | null;
                     } | null;
@@ -6476,13 +7027,15 @@ export interface operations {
                      */
                     entryType?: "component" | "raw_stock";
                     /** @default [] */
-                    mountingFeatures?: {
+                    mountingFeatures?: ({
                         /** @default {} */
                         specs?: {
                             [key: string]: unknown;
                         };
                         type: string;
-                    }[];
+                    } & {
+                        [key: string]: unknown;
+                    })[];
                     name?: string;
                     /** @default {} */
                     specs?: {
@@ -6851,20 +7404,95 @@ export interface operations {
                         designId?: string;
                         /** @enum {string} */
                         mode?: "chat" | "search";
+                        page?: {
+                            /** Format: uuid */
+                            designId?: string;
+                            /** Format: uuid */
+                            itemId?: string;
+                            /** Format: uuid */
+                            programId?: string;
+                        };
                         /** Format: uuid */
                         programId?: string;
                         /** Format: uuid */
                         sessionId?: string;
                     };
-                    messages: {
-                        content: string | null;
-                        /** @enum {string} */
-                        role: "system" | "user" | "assistant";
-                    }[];
+                    forwardedProps?: {
+                        data?: {
+                            /** Format: uuid */
+                            designId?: string;
+                            /** @enum {string} */
+                            mode?: "chat" | "search";
+                            page?: {
+                                /** Format: uuid */
+                                designId?: string;
+                                /** Format: uuid */
+                                itemId?: string;
+                                /** Format: uuid */
+                                programId?: string;
+                            };
+                            /** Format: uuid */
+                            programId?: string;
+                            /** Format: uuid */
+                            sessionId?: string;
+                        };
+                    } & {
+                        [key: string]: unknown;
+                    };
+                    messages: ({
+                        content?: unknown;
+                        parts?: ({
+                            type: string;
+                        } & {
+                            [key: string]: unknown;
+                        })[];
+                        role: string;
+                    } & {
+                        [key: string]: unknown;
+                    })[];
+                } & {
+                    [key: string]: unknown;
                 };
             };
         };
         responses: {
+            400: components["responses"]["ValidationError"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["ServerError"];
+        };
+    };
+    postApiV1AiConfirmationsRespond: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    approved: boolean;
+                    confirmationToken: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            /** @enum {string} */
+                            status: "approved" | "cancelled";
+                        };
+                    };
+                };
+            };
             400: components["responses"]["ValidationError"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
@@ -6918,6 +7546,14 @@ export interface operations {
                 "application/json": {
                     /** Format: uuid */
                     designId?: string;
+                    page?: {
+                        /** Format: uuid */
+                        designId?: string;
+                        /** Format: uuid */
+                        itemId?: string;
+                        /** Format: uuid */
+                        programId?: string;
+                    };
                     /** Format: uuid */
                     programId?: string;
                 };
@@ -7017,13 +7653,13 @@ export interface operations {
                         model: string;
                         monthlyTokenBudget?: number;
                         /** @enum {string} */
-                        provider: "openai" | "anthropic" | "gemini" | "ollama";
+                        provider: "openai" | "deepseek" | "anthropic" | "gemini" | "ollama";
                     };
                     enabled?: boolean;
                     /** Format: uuid */
                     programId?: string;
                     /** @enum {string} */
-                    provider: "openai" | "anthropic" | "gemini" | "ollama";
+                    provider: "openai" | "deepseek" | "anthropic" | "gemini" | "ollama";
                 };
             };
         };
@@ -7051,13 +7687,13 @@ export interface operations {
                         model: string;
                         monthlyTokenBudget?: number;
                         /** @enum {string} */
-                        provider: "openai" | "anthropic" | "gemini" | "ollama";
+                        provider: "openai" | "deepseek" | "anthropic" | "gemini" | "ollama";
                     };
                     enabled?: boolean;
                     /** Format: uuid */
                     programId?: string;
                     /** @enum {string} */
-                    provider: "openai" | "anthropic" | "gemini" | "ollama";
+                    provider: "openai" | "deepseek" | "anthropic" | "gemini" | "ollama";
                 };
             };
         };
@@ -8783,6 +9419,299 @@ export interface operations {
             500: components["responses"]["ServerError"];
         };
     };
+    getApiV1DesignEngineSessions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            400: components["responses"]["ValidationError"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["ServerError"];
+        };
+    };
+    postApiV1DesignEngineSessions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: uuid */
+                    aiChatSessionId?: string;
+                    description: string;
+                    /** Format: uuid */
+                    designId?: string;
+                    /** Format: uuid */
+                    programId: string;
+                };
+            };
+        };
+        responses: {
+            400: components["responses"]["ValidationError"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["ServerError"];
+        };
+    };
+    getApiV1DesignEngineSessionsById: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            400: components["responses"]["ValidationError"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["ServerError"];
+        };
+    };
+    patchApiV1DesignEngineSessionsById: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    artifacts?: {
+                        [key: string]: unknown;
+                    };
+                    description?: string;
+                    /** @enum {string} */
+                    stage?: "idle" | "toolset_establishment" | "toolset_review" | "requirements_drafting" | "requirements_review" | "bom_drafting" | "bom_review" | "electronics_drafting" | "electronics_review" | "cad_generation" | "cad_review" | "assembly_composition" | "assembly_review" | "firmware_drafting" | "firmware_review" | "simulation" | "simulation_review" | "work_instructions_drafting" | "work_instructions_review" | "materialization" | "complete" | "error";
+                };
+            };
+        };
+        responses: {
+            400: components["responses"]["ValidationError"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["ServerError"];
+        };
+    };
+    getApiV1DesignEngineSessionsByIdFiles: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            400: components["responses"]["ValidationError"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["ServerError"];
+        };
+    };
+    getApiV1DesignEngineSessionsByIdFilesByFileId: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                fileId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            400: components["responses"]["ValidationError"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["ServerError"];
+        };
+    };
+    postApiV1DesignEngineSessionsByIdFork: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    includeLlmHistory?: boolean;
+                    title?: string;
+                };
+            };
+        };
+        responses: {
+            400: components["responses"]["ValidationError"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["ServerError"];
+        };
+    };
+    getApiV1DesignEngineSessionsByIdMaterialize: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            400: components["responses"]["ValidationError"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["ServerError"];
+        };
+    };
+    postApiV1DesignEngineSessionsByIdMaterialize: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            400: components["responses"]["ValidationError"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["ServerError"];
+        };
+    };
+    getApiV1DesignEngineSessionsByIdSnapshots: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            400: components["responses"]["ValidationError"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["ServerError"];
+        };
+    };
+    getApiV1DesignEngineSessionsByIdSnapshotsBySnapshotId: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                snapshotId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            400: components["responses"]["ValidationError"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["ServerError"];
+        };
+    };
+    postApiV1DesignEngineSessionsByIdStream: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    action: "start_toolset" | "start_requirements" | "start_bom" | "start_cad_generation" | "start_assembly_composition" | "start_electronics" | "start_firmware" | "start_work_instructions" | "plan_simulation" | "run_simulation" | "select_checks" | "run_correction" | "decide_changes" | "revise_board" | "revise_firmware" | "revise_work_instruction" | "regenerate_part" | "resume" | "confirm_toolset" | "confirm_requirements" | "confirm_bom" | "confirm_cad" | "confirm_assembly" | "confirm_electronics" | "confirm_firmware" | "confirm_simulation" | "confirm_work_instructions" | "answer_clarification" | "send_message" | "revise" | "reopen_stage";
+                    answer?: string;
+                    decisions?: {
+                        approved: boolean;
+                        changeId: string;
+                        note?: string;
+                    }[];
+                    feedback?: string;
+                    force?: boolean;
+                    message?: string;
+                    questionId?: string;
+                    queue?: boolean;
+                    selection?: {
+                        [key: string]: boolean;
+                    };
+                    /** @enum {string} */
+                    targetStage?: "toolset_review" | "requirements_review" | "bom_review";
+                    tempId?: string;
+                };
+            };
+        };
+        responses: {
+            400: components["responses"]["ValidationError"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["ServerError"];
+        };
+    };
+    postApiV1DesignEngineSessionsByIdVariant: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    changeBrief: string;
+                    title?: string;
+                };
+            };
+        };
+        responses: {
+            400: components["responses"]["ValidationError"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["ServerError"];
+        };
+    };
     getApiV1Designs: {
         parameters: {
             query?: never;
@@ -8904,6 +9833,31 @@ export interface operations {
                             /** Format: uuid */
                             designId: string;
                             designName: string;
+                            interfaces: {
+                                ends: {
+                                    /** Format: uuid */
+                                    elementItemId: string;
+                                    portId: string | null;
+                                    portMissing: boolean;
+                                    /** Format: uuid */
+                                    relationshipId: string;
+                                }[];
+                                /** Format: uuid */
+                                itemId: string;
+                                itemNumber: string;
+                                kind: string | null;
+                                /** Format: uuid */
+                                masterId: string;
+                                name: string | null;
+                                revision: string;
+                                state: string;
+                            }[];
+                            layout: {
+                                [key: string]: {
+                                    x: number;
+                                    y: number;
+                                };
+                            };
                             roots: {
                                 allocatedRequirements: {
                                     /** Format: uuid */
@@ -8929,6 +9883,14 @@ export interface operations {
                                 /** Format: uuid */
                                 masterId: string;
                                 name: string | null;
+                                ports: {
+                                    description?: string;
+                                    /** @enum {string} */
+                                    direction: "in" | "out" | "inout";
+                                    /** Format: uuid */
+                                    id: string;
+                                    name: string;
+                                }[];
                                 realizedBy: {
                                     /** Format: uuid */
                                     itemId: string;
@@ -8955,6 +9917,226 @@ export interface operations {
                                 realized: number;
                                 suspect: number;
                             };
+                        };
+                    };
+                };
+            };
+            400: components["responses"]["ValidationError"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["ServerError"];
+        };
+    };
+    deleteApiV1DesignsByDesignIdArchitectureInterfaceEndsByRelationshipId: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                designId: string;
+                relationshipId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            success: boolean;
+                        };
+                    };
+                };
+            };
+            400: components["responses"]["ValidationError"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["ServerError"];
+        };
+    };
+    postApiV1DesignsByDesignIdArchitectureInterfaces: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                designId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: uuid */
+                    branchId?: string;
+                    ends: ({
+                        /** Format: uuid */
+                        elementId: string;
+                        /** Format: uuid */
+                        portId: string;
+                    } | {
+                        /** Format: uuid */
+                        elementId: string;
+                        newPort: {
+                            /** @enum {string} */
+                            direction: "in" | "out" | "inout";
+                            name: string;
+                        };
+                    })[];
+                    kind?: ("power" | "data" | "mechanical" | "fluid" | "thermal" | "other") | null;
+                    name?: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description Success */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            /** Format: uuid */
+                            interfaceId: string;
+                            itemNumber: string;
+                        };
+                    };
+                };
+            };
+            400: components["responses"]["ValidationError"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["ServerError"];
+        };
+    };
+    postApiV1DesignsByDesignIdArchitectureInterfacesByInterfaceIdEnds: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                designId: string;
+                interfaceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: uuid */
+                    branchId?: string;
+                    end: {
+                        /** Format: uuid */
+                        elementId: string;
+                        /** Format: uuid */
+                        portId: string;
+                    } | {
+                        /** Format: uuid */
+                        elementId: string;
+                        newPort: {
+                            /** @enum {string} */
+                            direction: "in" | "out" | "inout";
+                            name: string;
+                        };
+                    };
+                };
+            };
+        };
+        responses: {
+            /** @description Success */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            /** Format: uuid */
+                            relationshipId: string;
+                        };
+                    };
+                };
+            };
+            400: components["responses"]["ValidationError"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["ServerError"];
+        };
+    };
+    putApiV1DesignsByDesignIdArchitectureLayout: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                designId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    positions: {
+                        [key: string]: {
+                            x: number;
+                            y: number;
+                        };
+                    };
+                };
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            layout: {
+                                [key: string]: {
+                                    x: number;
+                                    y: number;
+                                };
+                            };
+                        };
+                    };
+                };
+            };
+            400: components["responses"]["ValidationError"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["ServerError"];
+        };
+    };
+    deleteApiV1DesignsByDesignIdArchitectureLayout: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                designId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            success: boolean;
                         };
                     };
                 };
@@ -9868,8 +11050,11 @@ export interface operations {
                     description?: string | null;
                     fileId?: string | null;
                     fileName?: string | null;
+                    fileSize?: number | null;
+                    mimeType?: string | null;
                     name?: string | null;
                     state?: string;
+                    storagePath?: string | null;
                 };
             };
         };
@@ -10735,6 +11920,8 @@ export interface operations {
                      * @enum {string}
                      */
                     meshQuality?: "preview" | "standard" | "high";
+                    /** @description Derivative formats to store: `glb` (the web viewer format) and/or `stl` (3D printing, CAM, import into other tools). Omitted, the server uses its configured default, `CAD_DEFAULT_OUTPUT_FORMATS` — both unless the deployment changes it. STL is stored regardless when `decompose` is true, and as a fallback when none of the requested formats could be produced (an IGES source has no GLB). */
+                    outputFormats?: ("glb" | "stl")[];
                     /**
                      * Format: uuid
                      * @description Attach the converted mesh to this item instead of the source file’s own — e.g. a STEP held on a Document producing an STL on the Part.
@@ -10979,6 +12166,20 @@ export interface operations {
             };
         };
         responses: {
+            /** @description Import queued */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            /** Format: uuid */
+                            jobId: string;
+                        };
+                    };
+                };
+            };
             400: components["responses"]["ValidationError"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
@@ -11019,6 +12220,20 @@ export interface operations {
             };
         };
         responses: {
+            /** @description Import queued */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            /** Format: uuid */
+                            jobId: string;
+                        };
+                    };
+                };
+            };
             400: components["responses"]["ValidationError"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
@@ -11078,6 +12293,20 @@ export interface operations {
             };
         };
         responses: {
+            /** @description Import queued */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            /** Format: uuid */
+                            jobId: string;
+                        };
+                    };
+                };
+            };
             400: components["responses"]["ValidationError"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
@@ -11127,6 +12356,20 @@ export interface operations {
             };
         };
         responses: {
+            /** @description Import queued */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            /** Format: uuid */
+                            jobId: string;
+                        };
+                    };
+                };
+            };
             400: components["responses"]["ValidationError"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
@@ -11187,6 +12430,73 @@ export interface operations {
             query?: never;
             header?: never;
             path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            400: components["responses"]["ValidationError"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["ServerError"];
+        };
+    };
+    getApiV1InterfacesById: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            400: components["responses"]["ValidationError"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["ServerError"];
+        };
+    };
+    putApiV1InterfacesById: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    attributes?: {
+                        [key: string]: unknown;
+                    };
+                    commitMessage?: string;
+                    description?: string | null;
+                    interfaceKind?: ("power" | "data" | "mechanical" | "fluid" | "thermal" | "other") | null;
+                    name?: string | null;
+                    state?: string;
+                };
+            };
+        };
+        responses: {
+            400: components["responses"]["ValidationError"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["ServerError"];
+        };
+    };
+    deleteApiV1InterfacesById: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
             cookie?: never;
         };
         requestBody?: never;
@@ -11278,13 +12588,83 @@ export interface operations {
     };
     getApiV1Items: {
         parameters: {
-            query?: never;
+            query?: {
+                designId?: string;
+                programId?: string;
+                branch?: string;
+                commit?: string;
+                tag?: string;
+                itemType?: string;
+                state?: string;
+                search?: string;
+                globalSearch?: string;
+                includeDeleted?: string;
+                limit?: string;
+                offset?: string;
+                sortField?: string;
+                sortDirection?: string;
+                columnFilters?: string;
+                includeCounts?: string;
+                countStates?: string;
+                includeFileSummary?: "true" | "false";
+            };
             header?: never;
             path?: never;
             cookie?: never;
         };
         requestBody?: never;
         responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            /** @description The version context the items were resolved at. With `designId` only. */
+                            context?: string;
+                            /** @description Items per state named in `countStates`, with `includeCounts=true`. */
+                            counts?: {
+                                [key: string]: number;
+                            };
+                            /** @description With `includeFileSummary=true`: one entry per listed item, keyed by item id. */
+                            fileSummary?: {
+                                [key: string]: {
+                                    /** @description Files per category; every category is present, zero when absent. A file with no category counts toward `total` only. */
+                                    byCategory: {
+                                        analysis: number;
+                                        cad_model: number;
+                                        drawing: number;
+                                        other: number;
+                                        reference: number;
+                                        specification: number;
+                                    };
+                                    /** @description Files per extension, lowercased and without the dot (`pdf`, `step`, `stp`); only extensions present appear. A file with no extension counts toward `total` only. */
+                                    byExtension: {
+                                        [key: string]: number;
+                                    };
+                                    /** @description Files `GET /api/v1/items/{itemId}/files` lists for this item in the same version context, each counted once at its latest version. */
+                                    total: number;
+                                };
+                            };
+                            items: ({
+                                /** Format: uuid */
+                                id: string;
+                                itemNumber: string;
+                                itemType: string;
+                                /** Format: uuid */
+                                masterId: string;
+                                revision: string;
+                                state: string;
+                            } & {
+                                [key: string]: unknown;
+                            })[];
+                            total: number;
+                        };
+                    };
+                };
+            };
             400: components["responses"]["ValidationError"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
@@ -11405,63 +12785,6 @@ export interface operations {
                     /** Format: uuid */
                     usageOf?: string;
                 } | {
-                    acceptanceCriteria?: string;
-                    attributes?: {
-                        [key: string]: unknown;
-                    };
-                    /**
-                     * Format: uuid
-                     * @description Create the item on this ECO branch instead of directly on main. Omitting it writes to main, which branch protection allows only before the design has released.
-                     */
-                    branchId?: string;
-                    category?: string;
-                    /** @description Message for the commit the branch write produces. Ignored without `branchId`. Defaults to "Created <itemType> <itemNumber>". */
-                    commitMessage?: string;
-                    description?: string;
-                    /** Format: uuid */
-                    designId: string;
-                    itemNumber?: string;
-                    /** @constant */
-                    itemType: "Requirement";
-                    name?: string;
-                    /** Format: uuid */
-                    parentRequirementId?: string;
-                    /** @enum {string} */
-                    priority?: "MustHave" | "ShouldHave" | "CouldHave" | "WontHave";
-                    revision?: string;
-                    source?: string;
-                    state?: string;
-                    /** @enum {string} */
-                    type?: "Functional" | "Non-Functional" | "Performance" | "Security" | "Usability" | "Business";
-                    /** Format: uuid */
-                    usageOf?: string;
-                    /** @enum {string} */
-                    verificationMethod?: "Analysis" | "Inspection" | "Demonstration" | "Test" | "Documentation";
-                } | {
-                    attributes?: {
-                        [key: string]: unknown;
-                    };
-                    /**
-                     * Format: uuid
-                     * @description Create the item on this ECO branch instead of directly on main. Omitting it writes to main, which branch protection allows only before the design has released.
-                     */
-                    branchId?: string;
-                    /** @description Message for the commit the branch write produces. Ignored without `branchId`. Defaults to "Created <itemType> <itemNumber>". */
-                    commitMessage?: string;
-                    description?: string;
-                    /** Format: uuid */
-                    designId: string;
-                    /** @enum {string} */
-                    elementKind?: "system" | "segment" | "subsystem" | "module";
-                    itemNumber?: string;
-                    /** @constant */
-                    itemType: "SystemElement";
-                    name?: string;
-                    revision?: string;
-                    state?: string;
-                    /** Format: uuid */
-                    usageOf?: string;
-                } | {
                     actualHours?: string;
                     /** Format: uuid */
                     assignee?: string;
@@ -11496,68 +12819,6 @@ export interface operations {
                     revision?: string;
                     state?: string;
                     tags?: string[];
-                    /** Format: uuid */
-                    usageOf?: string;
-                } | {
-                    attributes?: {
-                        [key: string]: unknown;
-                    };
-                    /**
-                     * Format: uuid
-                     * @description Create the item on this ECO branch instead of directly on main. Omitting it writes to main, which branch protection allows only before the design has released.
-                     */
-                    branchId?: string;
-                    /** @description Message for the commit the branch write produces. Ignored without `branchId`. Defaults to "Created <itemType> <itemNumber>". */
-                    commitMessage?: string;
-                    /** Format: uuid */
-                    designId: string;
-                    entryCriteria?: string;
-                    environment?: string;
-                    exitCriteria?: string;
-                    itemNumber?: string;
-                    /** @constant */
-                    itemType: "TestPlan";
-                    name?: string;
-                    revision?: string;
-                    scope?: string;
-                    state?: string;
-                    /** Format: uuid */
-                    usageOf?: string;
-                } | {
-                    attributes?: {
-                        [key: string]: unknown;
-                    };
-                    /**
-                     * Format: uuid
-                     * @description Create the item on this ECO branch instead of directly on main. Omitting it writes to main, which branch protection allows only before the design has released.
-                     */
-                    branchId?: string;
-                    /** @description Message for the commit the branch write produces. Ignored without `branchId`. Defaults to "Created <itemType> <itemNumber>". */
-                    commitMessage?: string;
-                    /** Format: uuid */
-                    designId: string;
-                    environment?: string;
-                    /** @enum {string} */
-                    executionStatus?: "NotRun" | "Passed" | "Failed" | "Blocked";
-                    itemNumber?: string;
-                    /** @constant */
-                    itemType: "TestCase";
-                    lastExecutedAt?: string | null;
-                    /** Format: uuid */
-                    lastExecutedBy?: string;
-                    name?: string;
-                    preconditions?: string;
-                    revision?: string;
-                    state?: string;
-                    steps?: {
-                        action: string;
-                        expectedResult: string;
-                        stepNumber: number;
-                    }[];
-                    /** Format: uuid */
-                    testPlanId?: string;
-                    /** @enum {string} */
-                    testType?: "Unit" | "Integration" | "System" | "Acceptance";
                     /** Format: uuid */
                     usageOf?: string;
                 } | {
@@ -11615,35 +12876,6 @@ export interface operations {
                      * @description Create the item on this ECO branch instead of directly on main. Omitting it writes to main, which branch protection allows only before the design has released.
                      */
                     branchId?: string;
-                    /** @description Message for the commit the branch write produces. Ignored without `branchId`. Defaults to "Created <itemType> <itemNumber>". */
-                    commitMessage?: string;
-                    description?: string;
-                    /** Format: uuid */
-                    designId?: string;
-                    /** @enum {string} */
-                    difficulty?: "Easy" | "Medium" | "Hard";
-                    estimatedTime?: number;
-                    itemNumber?: string;
-                    /** @constant */
-                    itemType: "WorkInstruction";
-                    name?: string;
-                    /** Format: uuid */
-                    outputPartId: string;
-                    requiredTools?: string;
-                    revision?: string;
-                    safetyNotes?: string;
-                    state?: string;
-                    /** Format: uuid */
-                    usageOf?: string;
-                } | {
-                    attributes?: {
-                        [key: string]: unknown;
-                    };
-                    /**
-                     * Format: uuid
-                     * @description Create the item on this ECO branch instead of directly on main. Omitting it writes to main, which branch protection allows only before the design has released.
-                     */
-                    branchId?: string;
                     buildArtifactFileId?: string | null;
                     /** @description Message for the commit the branch write produces. Ignored without `branchId`. Defaults to "Created <itemType> <itemNumber>". */
                     commitMessage?: string;
@@ -11673,6 +12905,35 @@ export interface operations {
                     /** Format: uuid */
                     usageOf?: string;
                     version?: string;
+                } | {
+                    attributes?: {
+                        [key: string]: unknown;
+                    };
+                    /**
+                     * Format: uuid
+                     * @description Create the item on this ECO branch instead of directly on main. Omitting it writes to main, which branch protection allows only before the design has released.
+                     */
+                    branchId?: string;
+                    /** @description Message for the commit the branch write produces. Ignored without `branchId`. Defaults to "Created <itemType> <itemNumber>". */
+                    commitMessage?: string;
+                    description?: string;
+                    /** Format: uuid */
+                    designId?: string;
+                    /** @enum {string} */
+                    difficulty?: "Easy" | "Medium" | "Hard";
+                    estimatedTime?: number;
+                    itemNumber?: string;
+                    /** @constant */
+                    itemType: "WorkInstruction";
+                    name?: string;
+                    /** Format: uuid */
+                    outputPartId: string;
+                    requiredTools?: string;
+                    revision?: string;
+                    safetyNotes?: string;
+                    state?: string;
+                    /** Format: uuid */
+                    usageOf?: string;
                 } | {
                     attributes?: {
                         [key: string]: unknown;
@@ -11775,6 +13036,157 @@ export interface operations {
                     quantityCompleted?: number;
                     /** @default false */
                     requiresSignOff?: boolean;
+                    revision?: string;
+                    state?: string;
+                    /** Format: uuid */
+                    usageOf?: string;
+                } | {
+                    acceptanceCriteria?: string;
+                    attributes?: {
+                        [key: string]: unknown;
+                    };
+                    /**
+                     * Format: uuid
+                     * @description Create the item on this ECO branch instead of directly on main. Omitting it writes to main, which branch protection allows only before the design has released.
+                     */
+                    branchId?: string;
+                    category?: string;
+                    /** @description Message for the commit the branch write produces. Ignored without `branchId`. Defaults to "Created <itemType> <itemNumber>". */
+                    commitMessage?: string;
+                    description?: string;
+                    /** Format: uuid */
+                    designId: string;
+                    itemNumber?: string;
+                    /** @constant */
+                    itemType: "Requirement";
+                    name?: string;
+                    /** Format: uuid */
+                    parentRequirementId?: string;
+                    /** @enum {string} */
+                    priority?: "MustHave" | "ShouldHave" | "CouldHave" | "WontHave";
+                    revision?: string;
+                    source?: string;
+                    state?: string;
+                    /** @enum {string} */
+                    type?: "Functional" | "Non-Functional" | "Performance" | "Security" | "Usability" | "Business";
+                    /** Format: uuid */
+                    usageOf?: string;
+                    /** @enum {string} */
+                    verificationMethod?: "Analysis" | "Inspection" | "Demonstration" | "Test" | "Documentation";
+                } | {
+                    attributes?: {
+                        [key: string]: unknown;
+                    };
+                    /**
+                     * Format: uuid
+                     * @description Create the item on this ECO branch instead of directly on main. Omitting it writes to main, which branch protection allows only before the design has released.
+                     */
+                    branchId?: string;
+                    /** @description Message for the commit the branch write produces. Ignored without `branchId`. Defaults to "Created <itemType> <itemNumber>". */
+                    commitMessage?: string;
+                    /** Format: uuid */
+                    designId: string;
+                    entryCriteria?: string;
+                    environment?: string;
+                    exitCriteria?: string;
+                    itemNumber?: string;
+                    /** @constant */
+                    itemType: "TestPlan";
+                    name?: string;
+                    revision?: string;
+                    scope?: string;
+                    state?: string;
+                    /** Format: uuid */
+                    usageOf?: string;
+                } | {
+                    attributes?: {
+                        [key: string]: unknown;
+                    };
+                    /**
+                     * Format: uuid
+                     * @description Create the item on this ECO branch instead of directly on main. Omitting it writes to main, which branch protection allows only before the design has released.
+                     */
+                    branchId?: string;
+                    /** @description Message for the commit the branch write produces. Ignored without `branchId`. Defaults to "Created <itemType> <itemNumber>". */
+                    commitMessage?: string;
+                    /** Format: uuid */
+                    designId: string;
+                    environment?: string;
+                    /** @enum {string} */
+                    executionStatus?: "NotRun" | "Passed" | "Failed" | "Blocked";
+                    itemNumber?: string;
+                    /** @constant */
+                    itemType: "TestCase";
+                    lastExecutedAt?: string | null;
+                    /** Format: uuid */
+                    lastExecutedBy?: string;
+                    name?: string;
+                    preconditions?: string;
+                    revision?: string;
+                    state?: string;
+                    steps?: {
+                        action: string;
+                        expectedResult: string;
+                        stepNumber: number;
+                    }[];
+                    /** Format: uuid */
+                    testPlanId?: string;
+                    /** @enum {string} */
+                    testType?: "Unit" | "Integration" | "System" | "Acceptance";
+                    /** Format: uuid */
+                    usageOf?: string;
+                } | {
+                    attributes?: {
+                        [key: string]: unknown;
+                    };
+                    /**
+                     * Format: uuid
+                     * @description Create the item on this ECO branch instead of directly on main. Omitting it writes to main, which branch protection allows only before the design has released.
+                     */
+                    branchId?: string;
+                    /** @description Message for the commit the branch write produces. Ignored without `branchId`. Defaults to "Created <itemType> <itemNumber>". */
+                    commitMessage?: string;
+                    description?: string;
+                    /** Format: uuid */
+                    designId: string;
+                    /** @enum {string} */
+                    elementKind?: "system" | "segment" | "subsystem" | "module";
+                    itemNumber?: string;
+                    /** @constant */
+                    itemType: "SystemElement";
+                    name?: string;
+                    ports?: {
+                        description?: string;
+                        /** @enum {string} */
+                        direction: "in" | "out" | "inout";
+                        /** Format: uuid */
+                        id: string;
+                        name: string;
+                    }[];
+                    revision?: string;
+                    state?: string;
+                    /** Format: uuid */
+                    usageOf?: string;
+                } | {
+                    attributes?: {
+                        [key: string]: unknown;
+                    };
+                    /**
+                     * Format: uuid
+                     * @description Create the item on this ECO branch instead of directly on main. Omitting it writes to main, which branch protection allows only before the design has released.
+                     */
+                    branchId?: string;
+                    /** @description Message for the commit the branch write produces. Ignored without `branchId`. Defaults to "Created <itemType> <itemNumber>". */
+                    commitMessage?: string;
+                    description?: string;
+                    /** Format: uuid */
+                    designId: string;
+                    /** @enum {string} */
+                    interfaceKind?: "power" | "data" | "mechanical" | "fluid" | "thermal" | "other";
+                    itemNumber?: string;
+                    /** @constant */
+                    itemType: "Interface";
+                    name?: string;
                     revision?: string;
                     state?: string;
                     /** Format: uuid */
@@ -11886,12 +13298,26 @@ export interface operations {
                             [key: string]: unknown;
                         };
                         /** @enum {string} */
-                        itemType: "Part" | "Document" | "Requirement" | "Task" | "ChangeOrder";
+                        itemType: "Part" | "Document" | "Task" | "ChangeOrder" | "Requirement";
                     }[];
                 };
             };
         };
         responses: {
+            /** @description Batch queued */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            /** Format: uuid */
+                            jobId: string;
+                        };
+                    };
+                };
+            };
             400: components["responses"]["ValidationError"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
@@ -12426,6 +13852,10 @@ export interface operations {
             content: {
                 "application/json": {
                     findNumber?: number;
+                    /** @description Free-form JSON object. Keys the server maintains (`affirmed`, a trace link's affirmation) are not writable: a value sent under one is ignored and the stored one kept. */
+                    metadata?: {
+                        [key: string]: unknown;
+                    };
                     /** @description Product variants: the option selections that admit this BOM line. Omit or null for a fixed line. */
                     option?: {
                         all: {
@@ -13889,41 +15319,6 @@ export interface operations {
             500: components["responses"]["ServerError"];
         };
     };
-    getApiV1Packages: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Success */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        data: {
-                            packages: {
-                                description: string;
-                                enabled: boolean;
-                                features: string[];
-                                id: string;
-                                name: string;
-                            }[];
-                        };
-                    };
-                };
-            };
-            400: components["responses"]["ValidationError"];
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-            404: components["responses"]["NotFound"];
-            500: components["responses"]["ServerError"];
-        };
-    };
     getApiV1PartsById: {
         parameters: {
             query?: never;
@@ -14086,6 +15481,89 @@ export interface operations {
                     };
                 };
             };
+            400: components["responses"]["ValidationError"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["ServerError"];
+        };
+    };
+    postApiV1PartsByIdGenerateCad: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @constant */
+                    method: "parametric";
+                    parameters: {
+                        [key: string]: number;
+                    };
+                    template: string;
+                    /** @enum {string} */
+                    units?: "mm" | "in";
+                } | {
+                    /** @constant */
+                    method: "freecad";
+                    parameters?: {
+                        [key: string]: number;
+                    };
+                    template?: string;
+                    /** @enum {string} */
+                    units?: "mm" | "in";
+                };
+            };
+        };
+        responses: {
+            400: components["responses"]["ValidationError"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["ServerError"];
+        };
+    };
+    postApiV1PartsByIdGenerateCadAssess: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            400: components["responses"]["ValidationError"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["ServerError"];
+        };
+    };
+    postApiV1PartsByIdGenerateCadConvert: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: uuid */
+                    vaultFileId: string;
+                };
+            };
+        };
+        responses: {
             400: components["responses"]["ValidationError"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
@@ -14598,6 +16076,12 @@ export interface operations {
                     customer?: string;
                     description?: string;
                     name: string;
+                    settings?: {
+                        approvalWorkflow?: string[];
+                        /** @enum {string} */
+                        branchProtectionScope?: "design" | "released-items";
+                        changeOrderNumberFormat?: string;
+                    };
                     startDate?: string | null;
                     /** @enum {string} */
                     status?: "Active" | "On Hold" | "Completed" | "Cancelled";
@@ -14671,6 +16155,12 @@ export interface operations {
                     customer?: string;
                     description?: string;
                     name?: string;
+                    settings?: {
+                        approvalWorkflow?: string[];
+                        /** @enum {string} */
+                        branchProtectionScope?: "design" | "released-items";
+                        changeOrderNumberFormat?: string;
+                    };
                     startDate?: string | null;
                     /** @enum {string} */
                     status?: "Active" | "On Hold" | "Completed" | "Cancelled";
@@ -15014,6 +16504,7 @@ export interface operations {
                 "application/json": {
                     relationships: {
                         findNumber?: number;
+                        /** @description Free-form JSON object. Keys the server maintains (`affirmed`, a trace link's affirmation) are not writable: a value sent under one is ignored and the stored one kept. */
                         metadata?: {
                             [key: string]: unknown;
                         };
@@ -15100,6 +16591,10 @@ export interface operations {
             content: {
                 "application/json": {
                     findNumber?: number | null;
+                    /** @description Replaces the edge's caller-owned metadata keys as a whole; null clears them. Server-maintained keys (`affirmed`) are kept either way. */
+                    metadata?: {
+                        [key: string]: unknown;
+                    } | null;
                     /** @description Product variants: null makes the line fixed again. */
                     option?: {
                         all: {
@@ -15470,11 +16965,13 @@ export interface operations {
                     attributes?: {
                         [key: string]: unknown;
                     };
+                    category?: string | null;
                     commitMessage?: string;
                     description?: string | null;
                     name?: string | null;
                     priority?: ("MustHave" | "ShouldHave" | "CouldHave" | "WontHave") | null;
                     requirementType?: string | null;
+                    source?: string | null;
                     state?: string;
                     type?: string | null;
                     verificationMethod?: ("Analysis" | "Inspection" | "Demonstration" | "Test" | "Documentation") | null;
@@ -15953,9 +17450,9 @@ export interface operations {
                     dismissedAt: string | null;
                     orgInfo: boolean;
                     programs: boolean;
-                    /** @default false */
-                    tools?: boolean;
                     users: boolean;
+                } & {
+                    [key: string]: boolean;
                 };
             };
         };
@@ -16486,6 +17983,14 @@ export interface operations {
                     description?: string | null;
                     elementKind?: ("system" | "segment" | "subsystem" | "module") | null;
                     name?: string | null;
+                    ports?: {
+                        description?: string;
+                        /** @enum {string} */
+                        direction: "in" | "out" | "inout";
+                        /** Format: uuid */
+                        id: string;
+                        name: string;
+                    }[] | null;
                     state?: string;
                 };
             };
@@ -16724,6 +18229,139 @@ export interface operations {
             500: components["responses"]["ServerError"];
         };
     };
+    postApiV1SystemElementsByIdPorts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: uuid */
+                    branchId?: string;
+                    description?: string;
+                    /** @enum {string} */
+                    direction: "in" | "out" | "inout";
+                    name: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Success */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            port: {
+                                description?: string;
+                                /** @enum {string} */
+                                direction: "in" | "out" | "inout";
+                                /** Format: uuid */
+                                id: string;
+                                name: string;
+                            };
+                        };
+                    };
+                };
+            };
+            400: components["responses"]["ValidationError"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["ServerError"];
+        };
+    };
+    putApiV1SystemElementsByIdPortsByPortId: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                portId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: uuid */
+                    branchId?: string;
+                    description?: string;
+                    /** @enum {string} */
+                    direction?: "in" | "out" | "inout";
+                    name?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            port: {
+                                description?: string;
+                                /** @enum {string} */
+                                direction: "in" | "out" | "inout";
+                                /** Format: uuid */
+                                id: string;
+                                name: string;
+                            };
+                        };
+                    };
+                };
+            };
+            400: components["responses"]["ValidationError"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["ServerError"];
+        };
+    };
+    deleteApiV1SystemElementsByIdPortsByPortId: {
+        parameters: {
+            query?: {
+                branchId?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+                portId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            success: boolean;
+                        };
+                    };
+                };
+            };
+            400: components["responses"]["ValidationError"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["ServerError"];
+        };
+    };
     getApiV1SystemElementsByIdRealizedBy: {
         parameters: {
             query?: never;
@@ -16912,6 +18550,7 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
+                    actualHours?: (number | string) | null;
                     assignee?: string | null;
                     attributes?: {
                         [key: string]: unknown;
@@ -16919,8 +18558,9 @@ export interface operations {
                     commitMessage?: string;
                     description?: string | null;
                     dueDate?: string | null;
+                    estimatedHours?: (number | string) | null;
                     name?: string | null;
-                    priority?: ("low" | "medium" | "high" | "critical") | null;
+                    priority?: ("Low" | "Medium" | "High" | "Critical") | null;
                     state?: string;
                 };
             };
@@ -18313,6 +19953,44 @@ export interface operations {
             500: components["responses"]["ServerError"];
         };
     };
+    getApiV1WorkInstructionsByIdResolveModels: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            models: {
+                                [key: string]: {
+                                    /** Format: uuid */
+                                    fileId: string;
+                                    fileName: string;
+                                    fileType: string;
+                                } | null;
+                            };
+                        };
+                    };
+                };
+            };
+            400: components["responses"]["ValidationError"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["ServerError"];
+        };
+    };
     getApiV1WorkInstructionsByIdResolveParametric: {
         parameters: {
             query?: never;
@@ -18393,6 +20071,34 @@ export interface operations {
                         /** @default [] */
                         blocks?: {
                             alt?: string;
+                            assembly?: {
+                                parts: {
+                                    approach?: {
+                                        x: number;
+                                        y: number;
+                                        z: number;
+                                    };
+                                    distance?: number;
+                                    key: string;
+                                    name: string;
+                                    /** Format: uuid */
+                                    partId: string;
+                                    /** @enum {string} */
+                                    role: "installed" | "adding";
+                                    transform: {
+                                        rotation: {
+                                            x: number;
+                                            y: number;
+                                            z: number;
+                                        };
+                                        translation: {
+                                            x: number;
+                                            y: number;
+                                            z: number;
+                                        };
+                                    };
+                                }[];
+                            };
                             attributePath?: string;
                             caption?: string;
                             content?: string;
@@ -18413,10 +20119,11 @@ export interface operations {
                             /** Format: uuid */
                             partId?: string;
                             /** @enum {string} */
-                            type: "text" | "image" | "parametric" | "dataField";
+                            type: "text" | "image" | "parametric" | "dataField" | "assembly";
                             unit?: string;
                         }[];
                     };
+                    operationId?: string | null;
                     orderIndex?: number;
                     title?: string | null;
                 };
@@ -18466,6 +20173,34 @@ export interface operations {
                         /** @default [] */
                         blocks?: {
                             alt?: string;
+                            assembly?: {
+                                parts: {
+                                    approach?: {
+                                        x: number;
+                                        y: number;
+                                        z: number;
+                                    };
+                                    distance?: number;
+                                    key: string;
+                                    name: string;
+                                    /** Format: uuid */
+                                    partId: string;
+                                    /** @enum {string} */
+                                    role: "installed" | "adding";
+                                    transform: {
+                                        rotation: {
+                                            x: number;
+                                            y: number;
+                                            z: number;
+                                        };
+                                        translation: {
+                                            x: number;
+                                            y: number;
+                                            z: number;
+                                        };
+                                    };
+                                }[];
+                            };
                             attributePath?: string;
                             caption?: string;
                             content?: string;
@@ -18486,7 +20221,7 @@ export interface operations {
                             /** Format: uuid */
                             partId?: string;
                             /** @enum {string} */
-                            type: "text" | "image" | "parametric" | "dataField";
+                            type: "text" | "image" | "parametric" | "dataField" | "assembly";
                             unit?: string;
                         }[];
                     };
@@ -19056,6 +20791,45 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
+            400: components["responses"]["ValidationError"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["ServerError"];
+        };
+    };
+    getApiV1WorkOrdersByIdInstructionsByInstructionIdResolveModels: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                instructionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            models: {
+                                [key: string]: {
+                                    /** Format: uuid */
+                                    fileId: string;
+                                    fileName: string;
+                                    fileType: string;
+                                } | null;
+                            };
+                        };
+                    };
+                };
+            };
             400: components["responses"]["ValidationError"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];

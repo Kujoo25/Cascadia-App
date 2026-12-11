@@ -6,6 +6,7 @@ import { decodeIdToken, generateCodeVerifier, generateState } from 'arctic'
 import { z } from 'zod'
 import { SettingKeys } from '@cascadia/commons/config/SettingKeys'
 import { tagged } from '../adapter'
+import { enabledModules } from '@/modules/enablement'
 import { apiHandler } from '@/api/handler'
 import { AuthService } from '@/auth/AuthService'
 import { UserService } from '@/auth/UserService'
@@ -13,7 +14,11 @@ import { hashSessionToken } from '@/auth/password'
 import { SessionManager } from '@/auth/session'
 import { AccessControlService } from '@/auth/AccessControlService'
 import { permissionService } from '@/auth/permission-service'
-import { buildClearSessionCookie, buildSessionCookie } from '@/auth/cookie'
+import {
+  buildClearSessionCookie,
+  buildSessionCookie,
+  secureCookies,
+} from '@/auth/cookie'
 import { getSessionTokenFromRequest } from '@/auth/server'
 import {
   getAllowedGoogleDomains,
@@ -123,7 +128,7 @@ function buildOAuthCookie(name: string, value: string, maxAge = 600): string {
     // navigation from the provider, and Strict would withhold the cookie.
     'SameSite=Lax',
   ]
-  if (process.env.NODE_ENV === 'production') parts.push('Secure')
+  if (secureCookies()) parts.push('Secure')
   return parts.join('; ')
 }
 
@@ -236,6 +241,10 @@ app.get(
             name: sessionData.user.name,
           },
           setupStatus,
+          // Which feature modules this deployment runs, so the client can
+          // decide what to offer without a request of its own. Presentation
+          // only: the API gate answers for itself.
+          modules: enabledModules(),
         }
       } catch {
         return { authenticated: false }

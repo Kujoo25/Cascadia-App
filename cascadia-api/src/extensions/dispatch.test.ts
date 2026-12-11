@@ -386,7 +386,7 @@ describe('extension dispatch', () => {
         id: 'test.one-of',
         on: SPEC,
         phase: 'in-transaction',
-        when: { itemType: ['Part', 'Tool'] },
+        when: { itemType: ['Part', 'Task'] },
         handler: ({ event }) => {
           ran.push(event.payload.itemType)
           return Promise.resolve()
@@ -395,8 +395,8 @@ describe('extension dispatch', () => {
 
       await publish('m', 'Part')
       await publish('m', 'Document')
-      await publish('m', 'Tool')
-      expect(ran).toEqual(['Part', 'Tool'])
+      await publish('m', 'Task')
+      expect(ran).toEqual(['Part', 'Task'])
     })
   })
 
@@ -644,8 +644,8 @@ describe('extension dispatch', () => {
       for (let i = 0; i < 5; i++) await publish(`m${i}`)
 
       // One read for the burst, not one per dispatch. The per-dispatch
-      // enablement lookup is the obvious way to break the promise that the
-      // community edition does not pay for a feature it does not use.
+      // enablement lookup is the obvious way to break the promise that an
+      // install does not pay for a feature it does not use.
       expect(extensionEnablementLoadCount()).toBe(1)
     })
   })

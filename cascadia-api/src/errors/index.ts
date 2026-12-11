@@ -128,13 +128,23 @@ export class ValidationError extends AppError {
     zodError: ZodError,
     context?: ErrorContext,
   ): ValidationError {
-    // Zod v4 uses .issues, Zod v3 uses .errors
-    const issues = zodError.issues
-    const fieldErrors: Array<FieldError> = issues.map((err: any) => ({
-      field: err.path.join('.'),
-      message: err.message,
-      code: err.code,
-    }))
+    const fieldErrors = zodError.issues.flatMap((issue): Array<FieldError> => {
+      const path = issue.path.map(String)
+      // Zod reports every unknown key of one object as a single issue at the
+      // object's path. Split it so each key gets its own entry with its own
+      // field path — the same shape a form or a client reads for any other
+      // invalid field, rather than one entry at the parent saying "keys".
+      if (issue.code === 'unrecognized_keys') {
+        return issue.keys.map((key) => ({
+          field: [...path, key].join('.'),
+          message: `Unknown field '${key}'`,
+          code: issue.code,
+        }))
+      }
+      return [
+        { field: path.join('.'), message: issue.message, code: issue.code },
+      ]
+    })
     return new ValidationError('Validation failed', fieldErrors, context)
   }
 }
@@ -423,11 +433,11 @@ export class ConstraintViolationError extends AppError {
  * Thrown when an external service is unavailable.
  */
 export class ExternalServiceUnavailableError extends AppError {
-  constructor(serviceName: string, context?: ErrorContext) {
+  constructor(serviceName: string, context?: ErrorContext, cause?: Error) {
     super(
       ErrorCode.EXTERNAL_SERVICE_UNAVAILABLE,
       `External service '${serviceName}' is currently unavailable`,
-      { context: { ...context, serviceName } },
+      { context: { ...context, serviceName }, cause },
     )
   }
 }
@@ -499,73 +509,6 @@ export class RateLimitedError extends AppError {
     super(ErrorCode.RATE_LIMITED, message, {
       context: { ...context, retryAfterSeconds },
     })
-  }
-}
-
-// ============================================================================
-// Licensing Errors
-// ============================================================================
-
-/**
- * Thrown when a feature belonging to an optional package is used on an
- * instance that is not licensed for that package.
- */
-export class PackageNotLicensedError extends AppError {
-  constructor(packageName: string, packageId: string, context?: ErrorContext) {
-    super(
-      ErrorCode.PACKAGE_NOT_LICENSED,
-      `The ${packageName} package is not enabled on this instance`,
-      { context: { ...context, packageId } },
-    )
-  }
-}
-
-// ============================================================================
-// Digital Signature Errors
-// ============================================================================
-
-/**
- * Thrown when an action requires a digital signature that was not supplied.
- */
-export class SignatureRequiredError extends AppError {
-  constructor(action: string, context?: ErrorContext) {
-    super(
-      ErrorCode.SIGNATURE_REQUIRED,
-      `A digital signature is required to ${action}`,
-      { context: { ...context, operation: action } },
-    )
-  }
-}
-
-/**
- * Thrown when a supplied signing credential fails verification — a bad PIN or
- * password, an expired or untrusted certificate, or a broken chain of trust.
- */
-export class SignatureInvalidError extends AppError {
-  constructor(reason: string, context?: ErrorContext) {
-    super(ErrorCode.SIGNATURE_INVALID, `Signature rejected: ${reason}`, {
-      context,
-    })
-  }
-}
-
-/**
- * Thrown when the instance's signature policy demands a credential the request
- * cannot offer — typically a CAC/PIV certificate that was never presented.
- */
-export class SignatureCredentialUnavailableError extends AppError {
-  constructor(reason: string, context?: ErrorContext) {
-    super(ErrorCode.SIGNATURE_CREDENTIAL_UNAVAILABLE, reason, { context })
-  }
-}
-
-/**
- * Thrown when a presented certificate is valid but belongs to someone other
- * than the authenticated user.
- */
-export class SignatureIdentityMismatchError extends AppError {
-  constructor(reason: string, context?: ErrorContext) {
-    super(ErrorCode.SIGNATURE_IDENTITY_MISMATCH, reason, { context })
   }
 }
 

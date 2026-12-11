@@ -14,19 +14,21 @@ The signature feature is "ECO-as-Branch" - each change order gets its own isolat
 
 ## Repository Context
 
-This is `Cascadia-PLM/Cascadia-App`, the **public AGPL edition** of Cascadia PLM.
-It is dual licensed by Cascadia PLM LLC: this repository is the AGPL v3 half, and
-a proprietary edition adds separately licensed modules on top of the same core.
+This is `Cascadia-PLM/Cascadia-App`, the Cascadia PLM repository. Everything in
+it is AGPL v3 — core, the design engine module and every worker — and there is
+one app, built from `cascadia-app/`. Cascadia PLM LLC also offers the same code
+under a commercial license for organizations that cannot use the AGPL. That
+license never relicenses third-party copyleft components: they go to a
+commercial customer under their upstream licenses or are left out — see
+[LICENSING.md](./LICENSING.md).
 
-**This tree is generated.** The `cascadia-*` packages and `cascadia-app` are composed and
-published from the upstream repository, so a change lands there first and arrives
-here through the publish pipeline. Contributions are still made by pull request
-against this repository — see [CONTRIBUTING.md](./CONTRIBUTING.md) for how an
-accepted one reaches `main`, and why it is closed rather than merged.
+Every change lands here by pull request. See
+[CONTRIBUTING.md](./CONTRIBUTING.md) for how to contribute.
 
-An edition that composes extra modules keeps its own guide beside its
-composition root (`cascadia-app-enterprise/CLAUDE.md`). When that file exists,
-read it before starting.
+Each module package keeps a short guide of its own beside its `package.json`
+(`cascadia-design-engine/CLAUDE.md`, `cascadia-manufacturing/CLAUDE.md`,
+`cascadia-requirements/CLAUDE.md`, `cascadia-system-architecture/CLAUDE.md`).
+Read it before working in that package.
 
 Related repositories:
 
@@ -47,7 +49,7 @@ Related repositories:
 - **Validation**: TanStack Form + Zod
 - **Graph Visualization**: React Flow (@xyflow/react) + Dagre for layout
 - **AI Integration**: TanStack AI with Anthropic and OpenAI adapters
-- **CAD Conversion**: Python worker with pythonocc-core (STEP/IGES → STL/GLB)
+- **CAD Conversion**: OCCT 8.0.2 WebAssembly converter in the Node.js jobs worker (STEP/IGES → GLB); the legacy Python/pythonocc worker remains under `cascadia-workers-cad/` as an opt-in profile
 - **Testing**: Vitest (unit) + Playwright (E2E)
 - **Message Queue**: RabbitMQ
 - **Containerization**: Docker, Docker Compose
@@ -55,13 +57,14 @@ Related repositories:
 ## Project Structure
 
 An npm workspace. Every workspace is a top-level `cascadia-<id>/` directory
-whose npm name is `@cascadia/<id>` — `scripts/edition-manifest.mjs` spells
+whose npm name is `@cascadia/<id>` — `scripts/workspaces.mjs` spells
 that convention out once. The application is four Node packages with a
-one-way dependency graph, two Python packages that are not npm workspaces,
-and an app (`cascadia-app`), which is a composition root plus a build config,
-choosing which modules exist. This edition composes the four alone —
-separately licensed modules register into the same extension points,
-described under "The extension boundary" below.
+one-way dependency graph, four module packages (`cascadia-design-engine`,
+`cascadia-manufacturing`, `cascadia-requirements`,
+`cascadia-system-architecture`) that plug into them, four Python packages that are not npm workspaces, and an app
+(`cascadia-app`), which is a composition root plus a build config, choosing
+which modules exist. A module registers into core's extension points,
+described under "The extension boundary" below; core never imports one.
 
 ```
 @cascadia/web  ──►  @cascadia/commons  ◄──  @cascadia/api  ◄──  @cascadia/workers-job
@@ -82,9 +85,36 @@ described under "The extension boundary" below.
   Sits above the api (it runs the handlers, which call the services); the api
   never imports it — `JobService.submit` needs a job's _definition_, which
   stays in the api, never its handler.
+- **`@cascadia/design-engine`** (`cascadia-design-engine`) — a module: the
+  collaborative AI design engine and the generative CAD it drives. Depends on
+  api, web and commons; nothing depends on it except the app's composition
+  roots. See "Collaborative Design Engine" below.
+- **`@cascadia/manufacturing`** (`cascadia-manufacturing`) — a module: the
+  WorkInstruction, WorkOrder, PhysicalPart and Tool item types, the work-order
+  traveler, genealogy, the qualification rollup and the manufacturing BOM. It
+  meets Requirements and the design engine through registries the app joins;
+  none of the three imports another.
+- **`@cascadia/requirements`** (`cascadia-requirements`) — a module: the
+  Requirement, TestPlan and TestCase item types, the traceability matrix,
+  coverage, gap analysis and requirement evidence. It fills core's digital
+  thread, impact, report, search, clone and qualification registries, so core
+  names none of its types — see "The extension boundary".
+- **`@cascadia/system-architecture`** (`cascadia-system-architecture`) — a
+  module: the SystemElement and Interface item types, the architecture tab and
+  SysML exchange. The first module that _adds item types_ to core, so it also
+  has definitions every entry point loads first. It builds on Requirements
+  (an element is what a requirement is allocated to) and imports that package.
 - **`cascadia-workers-cad`** and **`cascadia-workers-commons`** — Python: the
-  STEP/IGES → STL/GLB converter and the jobs/vault database layer it (and
-  upstream's other Python workers) import via `PYTHONPATH`.
+  STEP/IGES → STL/GLB converter and the jobs/vault database layer every
+  Python worker imports via `PYTHONPATH`.
+- **`cascadia-workers-cad-generator`** and **`cascadia-workers-freecad-runner`**
+  — Python: the CadQuery generator (parametric parts, mechanisms, assembly
+  STEPs) and the headless FreeCAD runner (AI-written scripts), both serving the
+  design engine.
+- **`cascadia-workers-kicad`**, **`cascadia-workers-firmware`** and
+  **`cascadia-workers-sim`** — Python: KiCad (schematics, draft boards),
+  PlatformIO (firmware builds and tests) and the simulators (ngspice, CalculiX)
+  behind the design engine's electronics, firmware and simulation stages.
 
 **The web never imports the api.** Its tsconfig maps no `@cascadia/api/*`
 path and the Vite alias plugin refuses the specifier, so a component that
@@ -140,7 +170,7 @@ cascadia-web/          The client
 │   ├── ui/            Slot registry — named UI extension points
 │   ├── routes/        TanStack Router file-based routes
 │   └── styles.css     Tailwind entry
-└── vite.config.base.ts  Shared Vite config, parameterized by edition
+└── vite.config.base.ts  Shared Vite config, parameterized by app
 cascadia-workers-job/  The Node.js jobs worker
 ├── src/
 │   ├── main.ts        runJobsWorker(): queue naming, health server, shutdown
@@ -149,13 +179,37 @@ cascadia-workers-job/  The Node.js jobs worker
 │   ├── handlers/      One handler per job type
 │   └── register.ts    Registers the handlers into JobTypeRegistry
 └── Dockerfile         → ghcr.io/cascadia-plm/cascadia-jobs-worker
-cascadia-workers-cad/  Python worker: STEP/IGES → STL/GLB (pythonocc)
+cascadia-design-engine/  Module: collaborative AI design + generative CAD
+└── src/               Mirrors the application's layout
+    ├── register.server.ts  What it contributes to the server
+    ├── register.client.ts  … and to the browser bundle
+    ├── design-engine/      The engine: stages/, tools/, prompts/, materialize
+    ├── cad-generation/     FreeCAD agent, assembly planner/renderer, DFM rules
+    └── components/, routes/, server/routes/, jobs/, db/schema/, …
+cascadia-manufacturing/  Module: work instructions, work orders, physical parts, tools, MBOM
+└── src/
+    ├── manufacturing/  definitions.ts (loaded first), lifecycles, api-schemas, testing/
+    ├── register.{server,client}.ts
+    └── components/, routes/, server/routes/, services/, jobs/, db/schema/, …
+cascadia-requirements/  Module: requirements, test plans and cases, traceability
+└── src/
+    ├── requirements/  definitions.ts (loaded first), relationships, lifecycles, testing/
+    ├── register.{server,client}.ts
+    └── components/, routes/, server/routes/, services/, import/, jobs/, db/schema/, …
+cascadia-system-architecture/  Module: system elements, interfaces, SysML
+└── src/
+    ├── system-architecture/  definitions.ts (loaded first), lifecycles, testing/
+    ├── register.{server,client}.ts
+    └── components/, routes/, server/routes/, services/, sysml/, db/schema/, …
+cascadia-workers-cad/  Legacy Python worker: STEP/IGES → STL/GLB (pythonocc), opt-in profile
 └── Dockerfile         → ghcr.io/cascadia-plm/cascadia-cad-converter
+cascadia-workers-cad-generator/   Python worker: parametric CAD + assemblies (CadQuery)
+cascadia-workers-freecad-runner/  Python worker: headless FreeCAD running AI-written scripts
 cascadia-workers-commons/  Python: jobs/vault DB layer shared by the Python workers
 cascadia-app/          Composition root
-├── src/modules.{server,client,schema}.ts   Where modules would register
-├── vite.config.ts     Route composition for this edition
-├── drizzle/           This edition's committed migrations
+├── src/modules.{definitions,server,client,schema}.ts   Where modules register
+├── vite.config.ts     Route composition: web routes + module routes
+├── drizzle/           The committed migrations
 ├── src/{main.tsx,router.tsx,server/,jobs-worker.ts}   Thin entry points
 ├── public/            Static assets (favicon, logo) — copied into the build
 └── Dockerfile         → ghcr.io/cascadia-plm/cascadia-app
@@ -169,10 +223,9 @@ docs/                 # Architecture & feature documentation
 scripts/              # Database seeding, deployment scripts
 ```
 
-An app's _name_ and its directory differ: `cascadia` lives in `cascadia-app/`,
-and an edition that adds an app names it the same way. `CASCADIA_APP`, the
-Dockerfiles' `APP` argument and `npm run build:app -- <name>` take the name;
-`scripts/edition.mjs` maps it to the directory.
+The app's _name_ and its directory differ: `cascadia` lives in `cascadia-app/`.
+The name namespaces the build output (`dist/cascadia/`, `.output/cascadia/`);
+`scripts/app.mjs` holds both, and every root script reads them from there.
 
 Paths were preserved across the splits, then flattened: a file that was
 `packages/core/src/lib/x.ts` became `packages/cascadia-<pkg>/src/lib/x.ts`,
@@ -186,6 +239,9 @@ job worker, which public's flatten cut out of the api:
 `lib/jobs/worker/` and `lib/jobs/scheduler.ts` moved under that package's
 `src/`, and `jobs-worker-main.ts` is its `main.ts`. The module packages keep
 their own handlers under `src/jobs/node-handlers/`.
+
+The design engine's history before November 2026 is not in this repository:
+`git log` for its files starts at the commit that added them.
 
 ## Development Commands
 
@@ -203,6 +259,7 @@ npm run db:baseline   # One-time stamp for pre-v0.5 push-created databases so db
 npm run db:studio     # Open Drizzle Studio GUI
 npm run db:seed       # Minimal seed (admin, roles, program, standard library)
 npm run db:seed:catalog  # Generic component catalog (fasteners, raw stock)
+npm run seed -- admin catalog demo:robot-arm   # Several datasets in one call (what a deployment's `seed` service runs)
 npm run demo:fetch    # Fetch the demo datasets (required before seed:demo)
 npm run seed:demo     # All three demo datasets: TDJ-25 robot arm, FreeCAD/KiCad PUC cart + USV catamaran, and standard-library components
 npm run seed:demo -- --only robot-arm   # ...or just one of them (robot-arm | freecad | standard-library)
@@ -246,6 +303,11 @@ npm run workers:logs  # Tail Python worker logs
 # Individual workers (if you only need one)
 npm run jobs:worker:dev    # Node.js worker only (requires RabbitMQ)
 npm run cad:worker:dev     # CAD converter only (Docker)
+npm run cadgen:worker:dev  # CadQuery CAD generator only (Docker) — design engine
+npm run freecad:worker:dev # FreeCAD runner only (Docker) — design engine
+npm run kicad:worker:dev   # KiCad worker only (Docker) — design engine electronics
+npm run firmware:worker:dev # Firmware worker only (Docker) — design engine firmware
+npm run sim:worker:dev     # Simulation worker only (Docker) — design engine simulation
 
 # Demo Stack (full pre-seeded environment via docker-compose.demo.yml)
 npm run demo:up       # Start the demo stack (Postgres, RabbitMQ, app, workers)
@@ -264,7 +326,7 @@ Keep it at zero. **Do not raise `--max-warnings` in `package.json` to accommodat
 
 `npm run typecheck` is a **plain zero gate** against `tsconfig.json` — the same config your editor and ESLint see, with `noUncheckedIndexedAccess` on. Any error fails CI, exactly like `eslint --max-warnings 0`. Fix the error; there is no ceiling to raise.
 
-CI runs it as `npm run typecheck:strict` in the **Build** job (not standalone: `cascadia-app*/src/routeTree.gen.ts` is gitignored and generated during `vite build`, and it carries the module augmentation typing every `createFileRoute()` site — so a fresh-checkout tsc job would report a number unrelated to the code).
+CI runs it as `npm run typecheck:strict` in the **Build** job (not standalone: `cascadia-app/src/routeTree.gen.ts` is gitignored and generated during `vite build`, and it carries the module augmentation typing every `createFileRoute()` site — so a fresh-checkout tsc job would report a number unrelated to the code).
 
 **The Build job declares no `needs:`, and must not acquire one.** Gating this
 gate behind a cheaper one makes it hostage to the weakest check in the workflow:
@@ -288,32 +350,88 @@ A TypeScript version bump can legitimately surface new errors — review such a 
 
 **Core never reaches into a module.** Extension runs one way: core declares the
 extension points, a module registers into them, and core stays unaware of what
-registered. That is what lets this edition be built and shipped on its own, and
-it is equally the mechanism any module — licensed or your own — plugs into.
+registered. That is what keeps core buildable and testable without any module,
+and it is the same mechanism the design engine and any module of your own plug
+into. A module's licence does not change the rule: `cascadia-design-engine` is
+AGPL and ships in this tree, and core still never imports it.
 
 A module is a package that registers; it is never imported by core. The
 registries core provides:
 
-| Extend                        | Registry                                                                                            |
-| ----------------------------- | --------------------------------------------------------------------------------------------------- |
-| Approval voting (server)      | `ApprovalRegistry` — `beforeVote` / `afterVote` / `buildExtras`                                     |
-| Change-order release (server) | A `consumed` extension on `design.released` (`ReleaseHookRegistry` is deprecated, zero registrants) |
-| Approval dialog (client)      | `useApprovalFormSlots` — renders, gates submit, adds request fields                                 |
-| Any other UI                  | `registerSlot()` — core declares the named slots and their props                                    |
-| API routes                    | `registerRoutes(mount, path, app)` — mount points: `api-root`, `admin`, `parts`, `files`            |
-| AI tools                      | `registerTool()`                                                                                    |
-| Jobs                          | `JobTypeRegistry.register()` / `.registerHandler()`                                                 |
-| Recurring maintenance         | `registerMaintenanceJobType()` — the jobs worker's sweep submits it on the module's own period      |
-| Cache resources               | `registerResourceDependents()` + declaration merging on `ModuleResources`                           |
-| Package catalog               | `registerPackage()`                                                                                 |
-| Schema                        | `cascadia-app*/src/modules.schema.ts` — a re-export, because drizzle-kit reads it statically        |
+| Extend                        | Registry                                                                                                                                                                                                                                    |
+| ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Approval voting (server)      | `ApprovalRegistry` — `beforeVote` / `afterVote` / `buildExtras`                                                                                                                                                                             |
+| Change-order release (server) | A `consumed` extension on `design.released` (`ReleaseHookRegistry` is deprecated, zero registrants)                                                                                                                                         |
+| Approval dialog (client)      | `useApprovalFormSlots` — renders, gates submit, adds request fields                                                                                                                                                                         |
+| Any other UI                  | `registerSlot()` — core declares the named slots and their props                                                                                                                                                                            |
+| API routes                    | `registerRoutes(mount, path, app)` — mount points: `api-root`, `admin`, `parts`, `files`, `designs`, `programs`, `items`, `import`; a module adds its own by merging `PackageRouteMountPoints`                                              |
+| AI tools                      | `registerTool()`                                                                                                                                                                                                                            |
+| Jobs                          | `JobTypeRegistry.register()` / `.registerHandler()`                                                                                                                                                                                         |
+| Recurring maintenance         | `registerMaintenanceJobType()` — the jobs worker's sweep submits it on the module's own period                                                                                                                                              |
+| Cache resources               | `registerResourceDependents()` + declaration merging on `ModuleResources`                                                                                                                                                                   |
+| Schema                        | `cascadia-app/src/modules.schema.ts` — a re-export, because drizzle-kit reads it statically                                                                                                                                                 |
+| Item types and their data     | `registerItemTypeDefinition()`, `registerNumberingScheme()`, `registerTypeHandler()`, `registerDefaultLifecycle()`, `registerItemUpdateSchema()`                                                                                            |
+| Relationship types            | `registerRelationshipType()` / `extendRelationshipEnds()` in the commons catalog                                                                                                                                                            |
+| Permission resources          | `registerPermissionResource()` + declaration merging on `PackageResourceTypes`                                                                                                                                                              |
+| Feature modules (the switch)  | `defineFeatureModule()` + declaration merging on `PackageFeatureModules`; `designTypes` names the design types a module owns                                                                                                                |
+| Tabs on the design page       | `registerDesignTab()` — `cascadia-web/src/ui/design-tabs.ts`                                                                                                                                                                                |
+| Tabs on the part page         | `registerPartTab()` — `cascadia-web/src/ui/part-tabs.ts`                                                                                                                                                                                    |
+| Steps of the setup wizard     | `registerSetupStep()` — `cascadia-web/src/ui/setup-steps.ts`                                                                                                                                                                                |
+| Access to design-less items   | `registerItemAccessRule()` — the by-id gate and the list predicate, as one rule (`cascadia-api/src/auth/item-access-rules.ts`)                                                                                                              |
+| Item creation                 | `registerItemCreatePreparer()` — what a type's create request needs resolved before it is written                                                                                                                                           |
+| Free-lifecycle transitions    | `registerFreeTransitionHook()` — `before` gates the move, `settled` follows it                                                                                                                                                              |
+| A change order's merge        | `registerMergedDesignObserver()` — told which design a merge landed in and what changed                                                                                                                                                     |
+| The item graph                | `registerGraphEdgeSource()`, `registerGraphPinnedSourceEdgeTypes()` — `cascadia-api/src/services/graph-contributions.ts`                                                                                                                    |
+| AI item enrichment            | `registerEnrichableItemType()` — the prompt and field picker for a type                                                                                                                                                                     |
+| Computed keys of an item read | `registerComputedReadKeys()` — keys a type's read carries that its update must not echo                                                                                                                                                     |
+| Digital thread and impact     | `registerThreadItemType()`, `registerThreadLane()`, `registerThreadDesignType()`, `registerThreadDerivation()`, `registerThreadCoverage()`, `registerPhysicalReach()`, `registerImpactRule()` — `cascadia-api/src/services/thread-lanes.ts` |
+| Effects of a relationship     | `registerRelationshipEffect()` — runs in the writing transaction when an edge of a type is linked or unlinked                                                                                                                               |
+| Search, reports, SysML, clone | Optional `TypeHandler` members: `filterColumns`, `reportTableNames`, `sysml`, `usageFields`, `repointClone`                                                                                                                                 |
+| Sheet imports                 | `registerImportType()` in commons — row schema, sheet validation and the request body, per item type                                                                                                                                        |
+| Per-type facts core lists     | `SharedItemTypeDef.batchCreatable`, `.dashboardStat`, `.createToolFields` — the batch-create enum, the dashboard counts, the AI create tool                                                                                                 |
 
 **Registration happens in a composition root**, never in core:
-`cascadia-app*/src/modules.{server,client,schema}.ts`. Order is load-bearing — route
+`cascadia-app/src/modules.{server,client,schema}.ts`. Order is load-bearing — route
 contributions mount while routers are being built, so `registerModules()` must
 run _before_ the app is imported. Every server entry uses a dynamic import for
 exactly that reason; a static `import app from …` is evaluated first and would
 silently yield an app missing the module's endpoints.
+
+**Definitions load before everything.** A module that adds item types,
+relationship types or a permission resource declares them in
+`cascadia-app/src/modules.definitions.ts`, and every entry point imports that
+file _first_. Core derives lists from those tables as its files are first
+evaluated (the item-type enums, the create-request union, the browser's
+detail-route map), so a definition that arrives later is missing from each and
+nothing says so. For the same reason a script that reads roles, item types or
+default lifecycles runs through `scripts/with-modules.ts`
+(`db:seed`, `db:sync-roles`, `permissions:check` already do), and a module's
+suites run in their own Vitest project whose setup loads the definitions before
+core's. Core's own suite runs with no module at all.
+
+**Switched off is not the same as absent.** `CASCADIA_DISABLED_MODULES` removes
+a module's _surface_ — its routes are not mounted, its nav and tabs are not
+shown. Its definitions and data layer still register, because rows created
+while it was on are still there and a release has to carry them. Every
+switchable module is a package — Manufacturing, Requirements, System
+Architecture and the Design Engine (which adds no item type: its switch exists
+because it is useless without its five workers); core declares none of its own (`CORE_FEATURE_MODULES` in
+`cascadia-commons/src/modules/feature-modules.ts` is empty), so core's own
+typecheck cannot name a module id at all.
+
+**Two modules meet through a registry, not an import.** Where one optional
+feature needs a fact another owns, the side that asks declares a small
+registry and the composition root joins it: gap analysis asks for a design's
+EBOM→MBOM mapping through `registerMbomMapping()`
+(`cascadia-requirements/src/services/mbom-mapping.ts`), and
+`cascadia-app/src/modules.server.ts` hands it `MbomService.mappingFor`. A work
+order's qualification rollup asks Requirements the same way
+(`registerQualificationSource()` in `cascadia-manufacturing`), and the design
+engine asks Manufacturing for the shop's tools (`registerToolLibrary()`).
+Either side runs without the other, and a suite that needs both lives in
+`cascadia-app/src/integration/`, whose Vitest project registers and joins
+every module. A module that genuinely _builds on_ another —
+System Architecture on Requirements — declares `requires` and imports it.
 
 **Verification:**
 
@@ -324,26 +442,8 @@ npm run boundary:check    # resolves every import; catches dynamic import() and 
 It resolves each import specifier to a real path rather than matching text. That
 distinction is not academic: two grep-based checks once reported a package fully
 seamed while a dynamic `import()` and a bare package-id string were still live.
-
-## Optional Packages
-
-Some functionality is **separately licensed** — an instance only has it when the
-package id appears in the `CASCADIA_PACKAGES` environment variable
-(comma-separated, or `*`). Read once at process start; there is deliberately no
-in-app toggle.
-
-- Registry: `cascadia-api/src/packages/` — `PackageRegistry.isEnabled(id)`,
-  `PackageRegistry.list()`, and `requirePackage(id)` which throws
-  `PackageNotLicensedError` (403).
-- Client: `usePackageEnabled(id)` from `@/hooks/usePackages` drives
-  presentation only. **Always re-check server-side** with `requirePackage()` in
-  the route or service — the client answer is a hint, not a gate.
-- Admin: `/admin` lists packages read-only via `GET /api/v1/packages`.
-
-**Current packages: none in this edition.** The registry ships here because the
-mechanism is core — a build that composes a licensed module needs it — but the
-modules themselves are separately licensed and are not part of the AGPL tree.
-Full guide: [`docs/development/adding-packages.md`](./docs/development/adding-packages.md).
+Since the module ships in the same tree and is built with core, a core file that
+imported it would compile and run — this check is the only thing that says no.
 
 ## Documentation Reference
 
@@ -391,9 +491,13 @@ Comprehensive documentation lives in-repo at [`./docs/`](./docs/README.md).
 | Domain events, the event log          | `./docs/development/adding-domain-events.md`   |
 | Extensions, the three phases          | `./docs/development/writing-extensions.md`     |
 | Webhooks, building a receiver         | `./docs/features/webhooks.md`                  |
-| Optional/licensed packages            | `./docs/development/adding-packages.md`        |
 | Demo data and seeding                 | `./docs/development/demo-datasets.md`          |
 | MCP servers, AI tool registry         | `./docs/features/mcp.md`                       |
+| `cascadia-design-engine/`, its stages | `./docs/features/design-engine.md`             |
+| Generative CAD, the FreeCAD agent     | `./docs/features/cad-services.md`              |
+| The Python workers' test suites       | `./docs/development/python-worker-tests.md`    |
+| Measuring a design-engine change      | `./docs/development/design-engine-lab.md`      |
+| Electronics, firmware, simulation     | `./docs/features/design-engine-multidomain.md` |
 
 ## Architecture Quick Reference
 
@@ -401,41 +505,49 @@ Comprehensive documentation lives in-repo at [`./docs/`](./docs/README.md).
 
 ### Service Quick Reference
 
-| I need to...                                              | Use                                          |
-| --------------------------------------------------------- | -------------------------------------------- |
-| CRUD any item                                             | `ItemService`                                |
-| Manage change-order affected items                        | `ChangeOrderService`                         |
-| Release an approved change order                          | `ChangeOrderMergeService.merge()`            |
-| Checkout item for editing                                 | `CheckoutService.checkout()`                 |
-| Get item at a version/commit/tag                          | `VersionResolver.getItemAtContext()`         |
-| Create/manage branches                                    | `BranchService`                              |
-| Create commits                                            | `CommitService`                              |
-| Upload/download files                                     | `FileService`                                |
-| Manage programs                                           | `ProgramService`                             |
-| Manage designs                                            | `DesignService`                              |
-| Manage lifecycle transitions                              | `LifecycleService`                           |
-| Derive state predicates (released family, initial, final) | `LifecycleService`                           |
-| Detect merge conflicts                                    | `ConflictDetectionService`                   |
-| Assess change-order impact on items                       | `ImpactAssessmentService`                    |
-| AI chatbot conversations                                  | `SessionService` from `@/ai`                 |
-| Submit background jobs                                    | `JobService.submit()`                        |
-| Register job types                                        | `JobTypeRegistry.register()`                 |
-| Wrap an API route handler                                 | `apiHandler()` from `@/api/handler`          |
-| Parse & validate query params                             | `parseQuery(request, zodSchema)`             |
-| Check design access                                       | `requireDesignAccess()` from `@/auth/access` |
-| Check branch access                                       | `requireBranchAccess()` from `@/auth/access` |
+| I need to...                                              | Use                                                               |
+| --------------------------------------------------------- | ----------------------------------------------------------------- |
+| CRUD any item                                             | `ItemService`                                                     |
+| Manage change-order affected items                        | `ChangeOrderService`                                              |
+| Release an approved change order                          | `ChangeOrderMergeService.merge()`                                 |
+| Checkout item for editing                                 | `CheckoutService.checkout()`                                      |
+| Get item at a version/commit/tag                          | `VersionResolver.getItemAtContext()`                              |
+| Create/manage branches                                    | `BranchService`                                                   |
+| Create commits                                            | `CommitService`                                                   |
+| Upload/download files                                     | `FileService`                                                     |
+| Manage programs                                           | `ProgramService`                                                  |
+| Manage designs                                            | `DesignService`                                                   |
+| Manage lifecycle transitions                              | `LifecycleService`                                                |
+| Derive state predicates (released family, initial, final) | `LifecycleService`                                                |
+| Detect merge conflicts                                    | `ConflictDetectionService`                                        |
+| Assess change-order impact on items                       | `ImpactAssessmentService`                                         |
+| AI chatbot conversations                                  | `SessionService` from `@/ai`                                      |
+| Submit background jobs                                    | `JobService.submit()`                                             |
+| Queue a route's work and answer 202 (503 if no queue)     | `submitForRequest()` + `jobAccepted()`                            |
+| Write a sheet import / item batch-create (worker side)    | `ImportService` / `BatchCreateService`                            |
+| Register job types                                        | `JobTypeRegistry.register()`                                      |
+| Wrap an API route handler                                 | `apiHandler()` from `@/api/handler`                               |
+| Parse & validate query params                             | `parseQuery(request, zodSchema)`                                  |
+| Check design access                                       | `requireDesignAccess()` from `@/auth/access`                      |
+| Check branch access                                       | `requireBranchAccess()` from `@/auth/access`                      |
+| Collaborative design sessions (design-engine module)      | `DesignSessionService` from `@/design-engine`                     |
+| Run design engine stages                                  | `CollaborativeDesignEngine` from `@/design-engine`                |
+| Materialize a design session into PLM items               | `MaterializationService` from `@/design-engine`                   |
+| Generate CAD from text                                    | `generateAllParts()` from `@/cad-generation`                      |
+| Generate one part with the FreeCAD agent                  | `generatePartWithFreecad()` from `@/cad-generation/freecad-agent` |
+| Plan assembly composition                                 | `AssemblyPlanner` from `@/cad-generation`                         |
 
 ### Core Patterns
 
 **Two-table pattern**: Base fields in `items` table, type-specific fields in `parts`/`documents`/`change_orders`/etc. `ItemService` handles both automatically.
 
-**Branch protection**: Cannot modify items on `main` directly. All changes flow through change-order branches, merged on release.
+**Branch protection**: Once anything in a design is released, `main` is protected and changes flow through change-order branches, merged on release. What it protects is the program's `settings.branchProtectionScope`: `design` (the default) protects every item in the design; `released-items` protects released items **and everything beneath one in the BOM on main** (a released assembly does not require released children, so without that a Draft child could change it), leaving other drafts editable on main. Free/Driving-lifecycle types are exempt either way. `canEditOnMain` (`cascadia-api/src/items/branch-protection.ts`) is the one verdict — every gate, the edit-context and the AI tools ask it; never re-derive it. Changing the scope takes `system:manage` and emits `program.branch_protection_scope_changed`. See `docs/features/versioning.md`.
 
 **Revision assignment**: Revision letters (A, B, C...) are assigned only when merging a change-order branch to main, not during work.
 
 **Lifecycle states are configuration, never literals**: no state name appears in application logic. A state carries `isInitial`, `isFinal` (+ `finalKind`), and the roles it plays in change-action mappings; everything else is the configuring user's choice. Every item type has a lifecycle (defaults in `cascadia-api/src/items/default-lifecycles.ts`). Ask `LifecycleService` — `isReleasedFamilyState`, `isInitialState`, `getFinalStateIds`, `getFinalKind`, `resolveActionStates` — never compare `state === 'Released'`; render with `StateBadge`. See `docs/features/workflow-engine.md`.
 
-**Item types** (14): Part, Document, ChangeOrder, Requirement, SystemElement, Task, TestPlan, TestCase, WorkInstruction, Issue, Tool, Software, WorkOrder, PhysicalPart. All extend `BaseItem` and register via `ItemTypeRegistry` (definitions in `cascadia-commons/src/items/item-type-definitions.ts`, DB handlers in `cascadia-api/src/items/type-handlers/`).
+**Item types** (15): Part, Document, ChangeOrder, Requirement, SystemElement, Interface, Task, TestPlan, TestCase, WorkInstruction, Issue, Tool, Software, WorkOrder, PhysicalPart. All extend `BaseItem` and register via `ItemTypeRegistry` (definitions in `cascadia-commons/src/items/item-type-definitions.ts`, DB handlers in `cascadia-api/src/items/type-handlers/`). Core's own are six — Part, Document, ChangeOrder, Task, Issue, Software. WorkInstruction, WorkOrder, PhysicalPart and Tool are the `cascadia-manufacturing` module's, Requirement, TestPlan and TestCase the `cascadia-requirements` module's, and SystemElement and Interface the `cascadia-system-architecture` module's.
 
 **Physical traceability**: PhysicalPart (serialized units and lots, non-versioned, Tool pattern) + WorkOrder consumption/production recorded as `Consumes`/`Produces`/`Evidences` edges in `item_relationships` (WO/PhysicalPart always the edge source). Genealogy is derived, never stored; the qualification rollup (`GET /api/v1/work-orders/:id/qualification`) reports requirement satisfaction and uncertified-material gaps. Parts carry `trackingMode` (`none | lot | serial`); the AML lives in `manufacturer_parts`/`part_manufacturer_parts` bound to the part masterId. See `docs/features/physical-parts-and-traceability.md`.
 
@@ -544,7 +656,7 @@ Mount new route modules in `cascadia-api/src/server/index.ts` via `app.route('/a
 
 For responses needing custom status codes or headers (201 Created, Set-Cookie), return a raw `Response` from within the handler. Use `parseQuery(request, zodSchema)` for validated query parameters. Use `requireDesignAccess`/`requireBranchAccess` from `@/auth/access` for design/branch access checks.
 
-The OpenAPI document is regenerated from these annotations at request time (`/openapi.json`) and served as Scalar UI at `/api/docs`. The committed snapshot at `docs/api/openapi.v1.json` is the frozen v1 contract — `npm run openapi:check` enforces it on every pull request. Run `npm run openapi:snapshot` whenever you change a route signature, then commit the regenerated JSON; an edition that composes modules commits its own contract beside its app the same way. See [`docs/api/README.md`](./docs/api/README.md) for the versioning policy.
+The OpenAPI document is regenerated from these annotations at request time (`/openapi.json`) and served as Scalar UI at `/api/docs`. The committed snapshot at `docs/api/openapi.v1.json` is the frozen v1 contract — `npm run openapi:check` enforces it on every pull request. Run `npm run openapi:snapshot` whenever you change a route signature — a module's included, since the snapshot is taken with the modules registered — then commit the regenerated JSON. See [`docs/api/README.md`](./docs/api/README.md) for the versioning policy.
 
 ## Common Tasks
 
@@ -682,7 +794,7 @@ const job = await JobService.submit(
 - Strict mode enabled, avoid `any` types
 - Use Zod schemas for validation and type inference
 - Prefer interfaces for object types, type for unions
-- Path alias: `@/*` means _the importing file's own package_ (`cascadia-<pkg>/src/*`). Reach another package by name — `@cascadia/commons/...` from api or web; `@cascadia/api/...` and `@cascadia/web/...` only from apps and scripts. Commons imports itself relatively (it is compiled inside the other two programs, where `@/` means something else). In an app's Vite build, `@/` searches web first, then this edition's module package
+- Path alias: `@/*` means _the importing file's own package_ (`cascadia-<pkg>/src/*`). Reach another package by name — `@cascadia/commons/...` from api or web; `@cascadia/api/...` and `@cascadia/web/...` only from apps and scripts. Commons imports itself relatively (it is compiled inside the other two programs, where `@/` means something else). In an app's Vite build, `@/` searches web first, then the module packages. Inside a module package, `@/` resolves across the application packages first and then the module's own `src/` — so module code writes the same `@/` imports core would, and a module file must never share a relative path with a core file (`boundary:check` refuses the collision)
 
 ### Database Queries
 
@@ -767,9 +879,71 @@ RABBITMQ_URL=amqp://localhost  # For background jobs
 There is no session secret: sessions are opaque random tokens stored hashed in
 the database, so no signing key exists to configure.
 
-## CAD Conversion Worker
+## Collaborative Design Engine
 
-**CAD converter** (`cascadia-workers-cad/`): Python worker using pythonocc-core. Processes STEP/IGES files into STL + GLB (with per-face color preservation). Connects to RabbitMQ for job processing.
+A multi-stage AI workflow in the `cascadia-design-engine` module, at
+`cascadia-design-engine/src/design-engine/`:
+
+**Stages** (sequential): Toolset Establishment → Toolset Review → Requirements Drafting → Requirements Review → BOM Drafting → BOM Review → Electronics → Electronics Review → CAD Generation → CAD Review → Assembly Composition → Assembly Review → Firmware → Firmware Review → Simulation → Simulation Review → Work Instructions → Work Instructions Review → Materialization. Electronics runs only for a BOM with a circuit board, or with firmware and a bought controller board to wire, and Firmware only for one with a Software part (`stage-applicability.ts`).
+
+The canonical stage enum is `DesignSessionStage` in `cascadia-design-engine/src/design-engine/types.ts`.
+
+**Key concepts:**
+
+- Sessions are persisted in the `design_sessions` table with JSONB artifacts; snapshots for rollback and forking in `design_session_snapshots`
+- Each drafting/review stage pair is one file in `stages/` (`toolset-establishment.ts`, `requirements.ts`, `bom.ts`, `cad-generation.ts`, `assembly-composition.ts`); materialization lives in `materialize.ts`, not `stages/`. Which stage follows which is decided only by `nextStageAfter()` in `stage-flow.ts`
+- Toolset Establishment captures the available manufacturing processes/tools and a scope (`in_house_only` | `in_house_preferred` | `unconstrained`); selections become per-BOM-node `ManufacturingConstraints` (FDM, laser-cut, CNC, …) that constrain downstream BOM and CAD generation
+- BOM drafting uses LLM tool-calling with tools defined in `tools/bom-tools.ts`
+- Materialization is the last stage and the session's only write into PLM: it creates the items (parts, requirements, relationships, change order) from the draft, through the same services any other client uses, and attaches the files the session generated. Until then generated files are staged in `design_session_files`, keyed by session and BOM node
+- CAD generation has the AI provider write a FreeCAD Python script per part, executed by the FreeCAD runner (`cascadia-workers-freecad-runner/`) in an iterate-on-report loop (`cad-generation/freecad-agent.ts`); the accepted script's STEP is stored in the vault's storage and staged against the session
+- Assembly composition plans placements with the LLM, serializes them to an assembly script, and renders the STEP via the CadQuery worker (`cascadia-workers-cad-generator/`)
+- Electronics designs each board (a "<function> PCB Assembly" BOM node) in KiCad through the KiCad worker: schematic with ERC, a **draft** placed-and-autorouted PCB, and a STEP that becomes the board node's geometry (`generationMethod: 'ecad'` — `isEcadBoard` makes it one finished body to CAD and assembly)
+- A design with firmware and a bought controller board instead of a custom PCB (an ESP32 DevKit wired to modules) gets a **wiring** from the Electronics stage: modules, nets and the same pin map, checked against structured pinouts in the component catalog (`electronics/wiring.ts`, `checkWiring`)
+- Firmware writes a PlatformIO project per Software part against a pin header generated from the pin map of the board or the wiring; the firmware worker builds it, runs host unit tests and cppcheck
+- Simulation plans checks tied to requirements (mechanical: mass, motion interference, FEA, calculations; electrical: ERC, power budget, pin compatibility, SPICE; software: build, unit tests, static analysis, AVR-only emulation), each individually selectable and selected by default, then runs them on the workers
+- Work Instructions writes one procedure per composed assembly, deepest first, and one per firmware unit that builds. Each assembly step's parts are swept along their approach on the simulation worker against what is already installed, and a blocked path sends the sequence back (3 passes at most). Materialization creates them as WorkInstruction items on the parts they build, with animated `assembly` step blocks
+- A failed check drives a bounded correction loop (`stages/iteration.ts`, every decision in `iteration/loop-policy.ts`): part-geometry and firmware changes apply automatically, circuit/BOM/requirement changes wait for the user's approval, 3 rounds and 2 attempts per finding by default. See `docs/features/design-engine-multidomain.md`
+- SSE streaming for real-time updates via `POST /api/v1/design-engine/sessions/:id/stream`
+- UI workspace at `/designs/collaborative/$sessionId` (routes under `cascadia-design-engine/src/routes/`, composed by `cascadia-app/vite.config.ts`)
+
+**How it attaches:** `registerDesignEngine()` / `registerCadGeneration()` in
+`cascadia-design-engine/src/register.server.ts` add the AI tool, the routes and
+the job definitions; `registerCadGenerationWorker()` adds the one Node job
+handler; `register.client.ts` adds the sidebar entry, the part-page CAD actions
+and the admin CAD-generation section through slots. All are called from
+`cascadia-app/src/modules.{server,client}.ts`, and its tables are re-exported
+from `modules.schema.ts`.
+
+## Python Workers
+
+**CAD converter** (`cascadia-workers-cad/`): pythonocc-core. Processes STEP/IGES files into STL + GLB (with per-face color preservation). Connects to RabbitMQ for job processing.
+
+**CAD generator** (`cascadia-workers-cad-generator/`): CadQuery. Parametric part templates, multi-part mechanisms, and the composed STEP assemblies the design engine's assembly stage renders.
+
+**FreeCAD runner** (`cascadia-workers-freecad-runner/`): headless FreeCAD (conda-forge). Executes AI-written scripts in a sandboxed child process — scrubbed environment, resource limits, wall-clock deadline — validates `result`, and stores the accepted STEP. A failing script is a completed job with `ok: false`; the agent's revision is the retry.
+
+**KiCad worker** (`cascadia-workers-kicad/`): KiCad 9 (`kicad-cli`, `pcbnew`) and Freerouting. Library search, schematic render + ERC, draft board build + DRC + STEP, for the design engine's Electronics stage.
+
+**Firmware worker** (`cascadia-workers-firmware/`): PlatformIO (ESP32, RP2040, AVR), Unity host tests, cppcheck, simavr. Builds and tests the firmware the design engine writes; emulation is AVR only.
+
+**Simulation worker** (`cascadia-workers-sim/`): ngspice, CalculiX + gmsh, CadQuery. SPICE, structural FEA, motion-interference sweeps, mass properties and sandboxed engineering calculations for the Simulation stage.
+
+Every worker that writes to the shared vault runs as uid 999 (pinned in each Dockerfile), because one worker creates the directories the next writes into.
+
+CI runs none of these workers' suites (only `cascadia-workers-commons`); they run locally — see `docs/development/python-worker-tests.md`.
+
+## CAD Conversion
+
+**CAD conversion** runs in the Node.js jobs worker by default: `cascadia-workers-job/src/handlers/conversion.ts` handles the `conversion.cad.step-to-stl` job type with the OCCT WebAssembly converter (`occt/occt-convert-child.js`, one SIGKILL-able child process per conversion), writing the GLB to the vault and making it the item's primary CAD model. The converter's `.js`/`.wasm` are not in the repository: `occt/converter-release.env` pins the release, the image build downloads it, and a source checkout runs `npm run occt:fetch`. The default Docker stack therefore needs no Python environment.
+
+Four things about that handler are easy to get wrong:
+
+- **It never waits inside a claimed job.** Conversions are single-flight — one per worker process and, through a PostgreSQL advisory lock, one per deployment — and a job that cannot start is given back with `JobService.releaseClaimedJob()`: parked like a retry, but with its attempt returned. Waiting in the handler would run down the job timeout, hold a worker concurrency slot and look like a dead worker to the stale-running sweep.
+- **The line is kept in the jobs table, oldest request first.** With the slot in hand the handler asks `JobService.findWaitingAhead()` and gives the slot up if an older conversion is waiting; whoever frees the slot — and every job that parks itself — calls `deliverNextConversion()`, which publishes the oldest waiting job if nobody is converting. That second caller is what closes the lost-wake-up race; the parked row's `nextRetryAt` (a minute) is only the backstop. A failed attempt inside its retry backoff is not in the line (`waitingToRun` in `JobService.ts` tells the two apart by `startedAt`, which a release clears and a failure keeps).
+- **The converter's deadline fires before the job timeout.** `conversionDeadlineMs()` caps it two minutes under the job type's ten, so a runaway conversion is killed by the handler and its error says so. It is retried: the deadline guards against a wedged native call, it is not a verdict on the file.
+- **Each way of stopping has one outcome** (`ConversionGiveUp` in `conversion.ts`): `retry` (timeout, crash, a host short of memory right now — asked only once the slot is held), `final` (the converter refused the file, or is not installed) or `beyond-this-converter` (a decomposition, a file over the size or projected-time policy, a kill at the wasm memory ceiling). Limits live in `conversion-limits.ts`.
+
+**Legacy Python converter** (`cascadia-workers-cad/`, pythonocc-core): an opt-in service (`--profile cad-python`) that also decomposes assemblies. `CAD_CONVERTER` selects the path — `node` (default), `python`, `multi` (Node first, Python for what is beyond it) or `off` (the API answers 503) — and the app, the jobs worker and the Python worker each read it, so all three must be given the same value. In `multi` only a `beyond-this-converter` stop is handed over: it re-types the job row to `conversion.cad.step-to-stl.python`, whose routing key only the Python worker consumes. A timeout or a crash is never handed over — the Python worker would spend minutes failing the same way. In `node`, `conversion-fallback-return.ts` consumes that key and gives such a job its ordinary type back. See `docs/deployment/cad-converter.md`.
 
 ## Windows-Specific Notes
 
@@ -1082,11 +1256,34 @@ Cascadia supports flexible deployment from single-server to distributed Kubernet
 - **Core App** (`cascadia-app`) - Web UI + API (file vault runs in-process)
 - **Jobs Server** (`cascadia-jobs`) - Background processing (optional standalone)
 - **CAD Converter** (`cascadia-cad-converter`) - Python STEP/IGES → STL/GLB conversion
+- **CAD Generator** and **FreeCAD Runner** - Python workers for the design engine's generative CAD (built locally from their Dockerfiles; no published images yet)
+
+### Choosing what a deployment runs
+
+Three independent choices, each one line of a deployment's `.env`:
+
+| Choice     | Variable                    | Values                                                                  |
+| ---------- | --------------------------- | ----------------------------------------------------------------------- |
+| Features   | `CASCADIA_DISABLED_MODULES` | `manufacturing`, `requirements`, `system-architecture`, `design-engine` |
+| Containers | `COMPOSE_PROFILES`          | `postgres`, `jobs`, `cad-python`, `design-engine`, `tools`, `demo-data` |
+| Data       | `CASCADIA_SEED`             | `admin`, `catalog`, `tools`, `demo`, `demo:<set>`                       |
+
+`npm run deploy:install` asks for them, refuses a combination the server would
+(the rules are in `scripts/deploy/lib/stack.ts`, and nowhere else), and writes
+the `.env`. **It copies the compose templates under
+`docs/orchestration/deployments/`, it does not generate them** — a second copy
+in code is how the installer once named images that were never published and
+set variables nothing read. A new service or variable goes in the template; a
+new rule goes in `stack.ts`. Compose services list their environment
+explicitly, so a variable a service does not name never reaches it: a new
+setting the app reads must be added to every template that runs the app.
 
 ### Key Files
 
 - `cascadia-app/Dockerfile` - Core app container
 - `cascadia-workers-job/Dockerfile` - Node.js jobs worker container
 - `cascadia-workers-cad/Dockerfile` - CAD converter container
+- `cascadia-workers-cad-generator/Dockerfile` - CAD generator container
+- `cascadia-workers-freecad-runner/Dockerfile` - FreeCAD runner container
 - `docs/orchestration/README.md` - Full orchestration guide
 - `docs/orchestration/configuration.md` - All environment variables

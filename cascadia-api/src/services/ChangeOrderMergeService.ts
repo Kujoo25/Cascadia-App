@@ -46,7 +46,7 @@ import { CommitService } from './CommitService'
 import { CrossDesignReferenceService } from './CrossDesignReferenceService'
 import { DesignService } from './DesignService'
 import { LifecycleService } from './LifecycleService'
-import { MbomService } from './MbomService'
+import { mergedDesignObservers } from './merge-observers'
 import { ReleaseHookRegistry } from './release-hooks'
 import { RevisionService } from './RevisionService'
 import { TraceImpactService } from './TraceImpactService'
@@ -57,7 +57,8 @@ import type { DesignReleasedPayload } from '../events'
 import type { TransactionClient } from '../db'
 import type { ResolvedActionStates } from './LifecycleService'
 import type { RevisionScheme } from '@cascadia/commons/types/lifecycle'
-import type { UpstreamChangeItem, commits } from '../db/schema'
+import type { UpstreamChangeItem } from '@cascadia/commons/thread/upstream'
+import type { commits } from '../db/schema'
 import type {
   ChangeAction,
   ChangeOrder,
@@ -516,8 +517,8 @@ export class ChangeOrderMergeService {
    * another change order may have released a newer one since this branch was
    * cut.
    *
-   * `baseRevision` is null when the master has no released row on main at
-   * all — the caller decides what to show for "current"; `newRevision` still
+   * `baseRevision` is null when the master has no released version at all —
+   * the caller decides what to show for "current"; `newRevision` still
    * mirrors what the merge would mint.
    */
   private static async resolveModifiedRevision(
@@ -550,7 +551,27 @@ export class ChangeOrderMergeService {
       .limit(1)
       .then((r) => r.at(0)?.item)
 
-    const mainRevision = mainCurrentItem?.revision
+    // Main may not track the master at all. Released rows that never passed
+    // through a merge — a baseline import, a seed — carry their revision on
+    // the row without a main `branch_items` entry. Falling straight through to
+    // the scheme's start then minted B for an item imported at C: a revision
+    // *behind* the one it superseded. The version in service is the base
+    // instead; working copies are never `isCurrent` and never carry a released
+    // revision, so neither can be mistaken for it.
+    const mainRevision =
+      mainCurrentItem?.revision ??
+      (await run
+        .select({ revision: items.revision })
+        .from(items)
+        .where(
+          and(
+            eq(items.masterId, itemMasterId),
+            eq(items.isCurrent, true),
+            notWorkingRevision(),
+          ),
+        )
+        .limit(1)
+        .then((r) => r.at(0)?.revision))
     if (!mainRevision) {
       return {
         baseRevision: null,
@@ -1202,11 +1223,15 @@ export class ChangeOrderMergeService {
         mergeResult,
       })
 
-      // Tell any Manufacturing designs derived from this design that their
-      // source moved. This is the only point that knows an engineering
-      // change actually released, so it is where the notification belongs;
-      // MBOM owners then accept or defer each change on their own schedule.
-      if (mergeResult.changedItems.length > 0) {
+      // Tell whatever is derived from this design that its source moved
+      // (`merge-observers.ts` — a manufacturing BOM, when that module is
+      // present). This is the only point that knows an engineering change
+      // actually released, so it is where the notification belongs; the
+      // owners of what was derived then accept or defer each change on their
+      // own schedule.
+      for (const observer of mergeResult.changedItems.length > 0
+        ? mergedDesignObservers()
+        : []) {
         try {
           // Held inline for this wave, deliberately — the third candidate the
           // extension layer did not take. Two reasons, and the second is the
@@ -1222,24 +1247,34 @@ export class ChangeOrderMergeService {
           // call sits on the branch-merge path, so a branchless release
           // notifies no derived MBOM. Recorded rather than smuggled into this
           // stage.
-          const notified = await MbomService.notifyDerivedMboms(
-            changeOrderDesign.designId,
-            mergeResult.mergeCommit.id,
+          const notified = await observer.afterMerge({
+            designId: changeOrderDesign.designId,
+            mergeCommitId: mergeResult.mergeCommit.id,
             changeOrderId,
-            mergeResult.changedItems,
-          )
+            changedItems: mergeResult.changedItems,
+          })
           if (notified > 0) {
             serviceLogger.info(
-              { designId: changeOrderDesign.designId, notified, changeOrderId },
-              'Notified derived MBOMs of upstream change',
+              {
+                designId: changeOrderDesign.designId,
+                notified,
+                changeOrderId,
+                observer: observer.name,
+              },
+              'Notified derived designs of upstream change',
             )
           }
         } catch (error) {
-          // A derived-MBOM notification must never block the release it
-          // describes — the change is already merged and valid.
+          // A notification must never block the release it describes — the
+          // change is already merged and valid.
           serviceLogger.warn(
-            { err: error, designId: changeOrderDesign.designId, changeOrderId },
-            'Failed to notify derived MBOMs of upstream change',
+            {
+              err: error,
+              designId: changeOrderDesign.designId,
+              changeOrderId,
+              observer: observer.name,
+            },
+            'Failed to notify derived designs of upstream change',
           )
         }
       }
@@ -2721,7 +2756,7 @@ export class ChangeOrderMergeService {
     // Keyed on the fact instead, they cover every arm, retry, catch up after an
     // outage, and park visibly rather than logging a warning nobody reads.
     //
-    // `MbomService.notifyDerivedMboms` is the third candidate and stays inline
+    // The derived-design notification (`merge-observers.ts`) is the third candidate and stays inline
     // for this wave — see the note at its call site. It has the same
     // arm-blindness, which is recorded rather than fixed here, because moving
     // it is a payload question dressed as a dispatch question.
@@ -2733,10 +2768,10 @@ export class ChangeOrderMergeService {
     //
     // **Deprecated, and kept deliberately.** `ReleaseHookRegistry` is
     // superseded by a `consumed` extension on `design.released`; see the note
-    // on the registry itself for why. Neither edition registers a hook any
-    // more — the Odoo connector moved to a consumer — so this loop runs over
-    // nothing. It stays one more release because the registry is documented
-    // public API in the published edition, and it stays *here*, on the
+    // on the registry itself for why. Nothing registers a hook any more — its
+    // last registrant moved to a consumer — so this loop runs over nothing. It
+    // stays one more release because the registry is documented public API,
+    // and it stays *here*, on the
     // branch-merge path only: widening it to the other release arms would be
     // perpetuating the thing being retired.
     for (const hook of ReleaseHookRegistry.all()) {

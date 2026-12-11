@@ -13,10 +13,10 @@ Local development setup guide for Cascadia PLM.
 
 ### Optional dependencies
 
-| Dependency         | Purpose                                                                                                       |
-| ------------------ | ------------------------------------------------------------------------------------------------------------- |
-| **Docker Desktop** | Required for RabbitMQ (background jobs), CAD converter, and containerized deployment.                         |
-| **Python 3.11+**   | Only if developing the CAD converter microservice locally (most developers use the Docker container instead). |
+| Dependency         | Purpose                                                                                                          |
+| ------------------ | ---------------------------------------------------------------------------------------------------------------- |
+| **Docker Desktop** | Required for RabbitMQ (background jobs), the container stack, and the optional legacy CAD converter.             |
+| **Python 3.11+**   | Only if developing the legacy Python CAD converter locally (default conversion runs in the Node.js jobs worker). |
 
 ## Clone and install
 
@@ -105,8 +105,7 @@ This is an interactive command that uses `drizzle-kit push` to apply the schema 
 
 > **Note**: `db:push` is for development, CI, and demo stacks only. Released
 > installs upgrade with the committed migrations (`npm run db:migrate`), which
-> every schema change mints for both editions (`npm run db:generate` and
-> `CASCADIA_APP=cascadia npm run db:generate`). A pre-v0.5 database that has
+> every schema change mints with `npm run db:generate`. A pre-v0.5 database that has
 > tables but no migration journal is stamped once with `npm run db:baseline`. See
 > [Database Patterns](../development/database-patterns.md).
 
@@ -220,7 +219,7 @@ npx tsx scripts/seed-minimal.ts
 
 ### Docker Desktop not running (Windows/macOS)
 
-If you see errors about Docker when running `docker compose` commands, ensure Docker Desktop is started. Background jobs (RabbitMQ) and the CAD converter are optional for basic development -- the core app works without them.
+If you see errors about Docker when running `docker compose` commands, ensure Docker Desktop is started. Background jobs (RabbitMQ) and CAD conversion are optional for basic development -- the core app works without them, and conversion itself needs no Python environment (it runs in the Node.js jobs worker).
 
 ## Next steps
 

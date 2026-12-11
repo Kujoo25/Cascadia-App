@@ -14,6 +14,7 @@ import {
 } from 'drizzle-orm'
 import { z } from 'zod'
 import { TAG_TYPES } from '@cascadia/commons/versioning/branch-types'
+import { moduleVisibleDesignsCondition } from '../modules/visibility'
 import { db } from '../db'
 import { DESIGN_CREATED, publishDomainEvent } from '../events'
 import { likeContains } from '../db/like-pattern'
@@ -22,6 +23,7 @@ import { branches, commits, designs, items, tags } from '../db/schema'
 import { NotFoundError, ValidationError } from '../errors'
 import { paginatedOrderBy } from '../db/paginated-order'
 import type { SQL } from 'drizzle-orm'
+import type { BranchProtectionScope } from '@cascadia/commons/types/program'
 import { takeFirst } from '@/db/take-first'
 
 // Zod schemas for validation
@@ -578,6 +580,11 @@ export class DesignService {
   ): Promise<DesignSearchResult> {
     const conditions: Array<SQL<unknown>> = []
 
+    // A listing for someone to read: designs a switched-off feature module
+    // owns (Manufacturing, without MES) are kept and left out.
+    const moduleVisible = moduleVisibleDesignsCondition()
+    if (moduleVisible) conditions.push(moduleVisible)
+
     // Archived filter (default: exclude archived)
     if (!criteria.includeArchived) {
       conditions.push(eq(designs.isArchived, false))
@@ -830,6 +837,11 @@ export class DesignService {
    * counts below classify by each type's released family for the same reason;
    * `draftItemCount` is therefore everything not in that family, which is what
    * its one consumer ("N draft item(s) ready for release") means by it.
+   *
+   * `isMainBranchProtected` and `phase` keep their v1 meaning under either
+   * branch-protection scope — main is under change control once anything is
+   * released. `branchProtectionScope` (additive) says what that protects: the
+   * whole design, or only released items and the structure beneath them.
    */
   static async getProtectionStatus(designId: string): Promise<{
     designId: string
@@ -839,6 +851,7 @@ export class DesignService {
     draftItemCount: number
     totalItemCount: number
     isMainBranchProtected: boolean
+    branchProtectionScope: BranchProtectionScope
   }> {
     const design = await this.getById(designId)
     if (!design) {
@@ -887,6 +900,8 @@ export class DesignService {
 
     const isMainBranchProtected =
       await BranchService.isMainBranchProtected(designId)
+    const branchProtectionScope =
+      await BranchService.getBranchProtectionScope(designId)
 
     return {
       designId,
@@ -896,6 +911,7 @@ export class DesignService {
       draftItemCount,
       totalItemCount,
       isMainBranchProtected,
+      branchProtectionScope,
     }
   }
 
@@ -1213,11 +1229,11 @@ export class DesignService {
       conditions.push(eq(designs.isArchived, false))
     }
 
-    // Get all designs
+    // Get all designs — less those a switched-off feature module owns.
     const allDesigns = await db
       .select()
       .from(designs)
-      .where(conditions.length > 0 ? and(...conditions) : undefined)
+      .where(and(...conditions, moduleVisibleDesignsCondition()))
       .orderBy(designs.code)
 
     // Build hierarchy

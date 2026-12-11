@@ -4,8 +4,8 @@
 # (image-only, pulls pre-built images from ghcr.io/cascadia-plm/...).
 #
 # Use this file when you want to test local source changes against the demo
-# seed before pushing — every `up` rebuilds the app, cad-converter, and
-# jobs-worker images from your working tree.
+# seed before pushing — every `up` rebuilds the app and jobs-worker images
+# from your working tree.
 #
 # PREREQUISITE: the app service bind-mounts ./demo-data, which is no longer in
 # this repo. Fetch it first, or the demo seed will exit 1:
@@ -34,21 +34,28 @@
 # Notes:
 #   * Shares the project name `cascadia-demo` with docker-compose.demo.yml
 #     so volumes/containers don't duplicate if you switch between files.
-#   * The cad-converter container handles STEP→GLB conversion at runtime for
-#     any user uploads. The seed ships pre-converted GLBs so first-load 3D
-#     viewer is instant; the converter is only exercised when you upload
-#     your own STEP files via the UI.
+#   * The jobs-worker container converts STEP/IGES to GLB at runtime, with
+#     the OCCT WebAssembly converter built into its image. The seed ships
+#     pre-converted GLBs so first-load 3D viewer is instant; the converter is
+#     only exercised when a conversion is requested, by
+#     POST /api/v1/files/:fileId/convert or by the design engine's generated
+#     CAD (attaching a file in the UI does not convert it).
+#     The demo runs no other converter: the legacy Python one is a
+#     profile of docker-compose.yml (docs/deployment/cad-converter.md).
 #   * All volumes are namespaced cascadia_demo_* so they coexist safely with
 #     the dev compose's cascadia-* volumes.
 #   * The app port is published on 127.0.0.1 only. Running the demo on a remote
 #     VM? Set DEMO_BIND=0.0.0.0 (the admin credential above is public knowledge
-#     — do not do this on an untrusted network).
+#     — do not do this on an untrusted network). The stack serves plain HTTP,
+#     which is why the app runs with COOKIE_SECURE=false: a Secure session
+#     cookie is discarded by the browser on any host but localhost, and every
+#     sign-in at http://<vm>:3000 would loop back to the login page.
 
 name: cascadia-demo
 
 services:
   postgres:
-    image: docker.io/library/postgres:18-alpine@sha256:d3e1620b530c944afa6e887d22eb899824da68e19c52024bf98f5220c88a65b2
+    image: docker.io/library/postgres:18-alpine@sha256:0115267ab5a509022df9319c77be365cef335adb71556c75f60f5360ee247e71
     container_name: cascadia-demo-postgres
     restart: unless-stopped
     environment:
@@ -99,6 +106,9 @@ services:
       DATABASE_SSL: disable
       DATABASE_URL: postgresql://postgres:postgres@postgres:5432/cascadia
       BASE_URL: http://localhost:3000
+      # Plain HTTP, so no Secure flag on the session cookie — see the note on
+      # DEMO_BIND at the top of this file.
+      COOKIE_SECURE: 'false'
       FILE_STORAGE_PATH: /app/storage/files
       VAULT_TYPE: local
       VAULT_ROOT: /app/vault
@@ -125,32 +135,9 @@ services:
     # push does to every boot after the demo seed.
     command: >
       sh -c "node scripts/app-tsx.mjs scripts/boot-migrate.ts
-      && tsx scripts/seed-minimal.ts
+      && node scripts/app-tsx.mjs scripts/with-modules.ts scripts/seed-minimal.ts
       && tsx scripts/seed-demo.ts
       && npm run serve"
-
-  cad-converter:
-    build:
-      # Context is the repo root so the image can carry the shared cascadia-workers-commons
-      # package alongside the worker's own source (JOBS-8).
-      context: .
-      dockerfile: cascadia-workers-cad/Dockerfile
-    container_name: cascadia-demo-cad-converter
-    restart: unless-stopped
-    depends_on:
-      postgres: { condition: service_healthy }
-      rabbitmq: { condition: service_healthy }
-    environment:
-      DATABASE_URL: postgresql://postgres:postgres@postgres:5432/cascadia
-      RABBITMQ_URL: amqp://cascadia:cascadia@rabbitmq:5672
-      VAULT_ROOT: /vault
-      WORKER_CONCURRENCY: 2
-      HEALTH_PORT: 3003
-    volumes:
-      # Share the app's vault volume so the converter can read user uploads
-      # and write STL/GLB outputs back to the same store the app sees.
-      - cascadia_demo_app_vault:/vault
-    networks: [cascadia-demo]
 
   jobs-worker:
     build:
@@ -167,9 +154,16 @@ services:
       DATABASE_SSL: disable
       DATABASE_URL: postgresql://postgres:postgres@postgres:5432/cascadia
       RABBITMQ_URL: amqp://cascadia:cascadia@rabbitmq:5672
+      # The same vault, at the same path, as the app: CAD conversion runs in
+      # this worker, which reads the uploaded STEP out of it and writes the
+      # GLB the app then serves.
+      VAULT_TYPE: local
+      VAULT_ROOT: /app/vault
       WORKER_CONCURRENCY: 5
       JOB_TYPES: '*'
       JOB_TIMEOUT: 300000
+    volumes:
+      - cascadia_demo_app_vault:/app/vault
     networks: [cascadia-demo]
 
 volumes:

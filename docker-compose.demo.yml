@@ -23,10 +23,18 @@
 #
 # Image pins: every Cascadia image below is `:latest@sha256:<digest>`, and the
 # digest is what Docker pulls — the tag is only a label. Nothing updates these
-# pins when publish-demo-images rebuilds `:latest`, so bump all four together,
+# pins when publish-demo-images rebuilds `:latest`, so bump all three together,
 # each to the digest `:latest` resolves to, and run the stack end to end before
 # committing (docs/deployment/quickstart-smoke-test.md). A lone stale pin is
 # how an app image predating its own boot fix shipped here (Cascadia-App#115).
+#
+# CAD conversion runs in the jobs worker (the OCCT WebAssembly converter built
+# into its image); this stack has no separate converter. A jobs-worker pin
+# older than that converter still boots, but converts nothing: a conversion
+# requested on such a stack stays queued. The demo data ships its models
+# already converted, so only a conversion you request yourself shows the
+# difference (POST /api/v1/files/:fileId/convert, or the design engine's
+# generated CAD; attaching a file does not convert it).
 #
 # Notes:
 #   * Credentials below (Postgres, RabbitMQ, admin login) are hardcoded demo
@@ -35,7 +43,10 @@
 #     deployment past your laptop.
 #   * Running the demo on a remote VM? Set DEMO_BIND=0.0.0.0 (the admin
 #     credential above is public knowledge — do not do this on an untrusted
-#     network).
+#     network). The stack serves plain HTTP, which is why the app runs with
+#     COOKIE_SECURE=false: a Secure session cookie is discarded by the browser
+#     on any host but localhost, and every sign-in at http://<vm>:3000 would
+#     loop back to the login page.
 #   * All volumes are namespaced cascadia_demo_* and the project is named
 #     cascadia-demo, so this stack does not conflict with the contributor
 #     compose (docker-compose.demo-with-build.yml) or the dev stack.
@@ -46,7 +57,7 @@ name: cascadia-demo
 
 services:
   postgres:
-    image: docker.io/library/postgres:18-alpine@sha256:d3e1620b530c944afa6e887d22eb899824da68e19c52024bf98f5220c88a65b2
+    image: docker.io/library/postgres:18-alpine@sha256:0115267ab5a509022df9319c77be365cef335adb71556c75f60f5360ee247e71
     container_name: cascadia-demo-postgres
     restart: unless-stopped
     environment:
@@ -100,7 +111,7 @@ services:
     networks: [cascadia-demo]
 
   app:
-    image: ghcr.io/cascadia-plm/cascadia-app:latest@sha256:0539b882d95812ecd0ff692e87d1aab05596b0ee768422eba95007236f0f2f0f
+    image: ghcr.io/cascadia-plm/cascadia-app:latest@sha256:25e2ea3c5a1f575ade77645a981738f4dafb53857fc69ec760da1f09962eed87
     container_name: cascadia-demo-app
     restart: unless-stopped
     depends_on:
@@ -112,6 +123,9 @@ services:
       DATABASE_SSL: disable
       DATABASE_URL: postgresql://postgres:postgres@postgres:5432/cascadia
       BASE_URL: http://localhost:3000
+      # Plain HTTP, so no Secure flag on the session cookie — see the note on
+      # DEMO_BIND at the top of this file.
+      COOKIE_SECURE: 'false'
       FILE_STORAGE_PATH: /app/storage/files
       VAULT_TYPE: local
       VAULT_ROOT: /app/vault
@@ -149,33 +163,21 @@ services:
     # `--force` does not answer — and dies without a TTY: the first boot works,
     # and every boot after the demo seed loops. boot-migrate.ts applies the
     # committed SQL instead, and is a no-op once the journal is current.
+    #
+    # The minimal seed runs as `npm run db:seed`, not as a command spelled out
+    # here. This file runs a pinned, already published image, so it is always
+    # a release or more behind the tree it is committed in — and how the seed
+    # is launched belongs to the image (from the release that made the item
+    # types module packages it goes through scripts/with-modules.ts, which no
+    # earlier image has). The image's own package.json knows which.
     command: >
       sh -c "node scripts/app-tsx.mjs scripts/boot-migrate.ts
-      && tsx scripts/seed-minimal.ts
+      && npm run db:seed
       && tsx scripts/seed-demo.ts
       && npm run serve"
 
-  cad-converter:
-    image: ghcr.io/cascadia-plm/cascadia-cad-converter:latest@sha256:17a3ec33f4cdbd4b55d0c40b8c0f65d48ae92e957ed45c869fca72ee9cc1a4da
-    container_name: cascadia-demo-cad-converter
-    restart: unless-stopped
-    depends_on:
-      postgres: { condition: service_healthy }
-      rabbitmq: { condition: service_healthy }
-    environment:
-      DATABASE_URL: postgresql://postgres:postgres@postgres:5432/cascadia
-      RABBITMQ_URL: amqp://cascadia:cascadia@rabbitmq:5672
-      VAULT_ROOT: /vault
-      WORKER_CONCURRENCY: 2
-      HEALTH_PORT: 3003
-    volumes:
-      # Share the app's vault volume so the converter can read user uploads
-      # and write STL/GLB outputs back to the same store the app sees.
-      - cascadia_demo_app_vault:/vault
-    networks: [cascadia-demo]
-
   jobs-worker:
-    image: ghcr.io/cascadia-plm/cascadia-jobs-worker:latest@sha256:37f08364bbb68ac1fafd865f463a4f41b6118895dde91537d9b3c3812af51c4e
+    image: ghcr.io/cascadia-plm/cascadia-jobs-worker:latest@sha256:21691e4b600283f84972f9ba76961171b0dab519868661b6f882ad35491bc3f2
     container_name: cascadia-demo-jobs-worker
     restart: unless-stopped
     depends_on:
@@ -186,6 +188,11 @@ services:
       DATABASE_SSL: disable
       DATABASE_URL: postgresql://postgres:postgres@postgres:5432/cascadia
       RABBITMQ_URL: amqp://cascadia:cascadia@rabbitmq:5672
+      # The same vault, at the same path, as the app: CAD conversion runs in
+      # this worker, which reads the uploaded STEP out of it and writes the
+      # GLB the app then serves.
+      VAULT_TYPE: local
+      VAULT_ROOT: /app/vault
       WORKER_CONCURRENCY: 5
       JOB_TYPES: '*'
       JOB_TIMEOUT: 300000
@@ -193,6 +200,8 @@ services:
       # ships no subscriptions; the pump refuses to start rather than sending
       # unsigned if one is ever added without setting this.
       ENCRYPTION_KEY: ${ENCRYPTION_KEY:-}
+    volumes:
+      - cascadia_demo_app_vault:/app/vault
     networks: [cascadia-demo]
 
 volumes:

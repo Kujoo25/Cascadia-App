@@ -14,6 +14,7 @@ import {
   or,
   sql,
 } from 'drizzle-orm'
+import { moduleVisibleItemsCondition } from '../../modules/visibility'
 import { db } from '../../db'
 import { likeContains } from '../../db/like-pattern'
 import {
@@ -23,17 +24,9 @@ import {
   issues,
   items,
   parts,
-  physicalParts,
   programs,
-  requirements,
   software,
-  systemElements,
   tasks,
-  testCases,
-  testPlans,
-  tools,
-  workInstructions,
-  workOrders,
 } from '../../db/schema'
 import { accessScopeCondition, notDeleted } from '../../db/filters'
 import { getTypeHandler } from '../type-handlers'
@@ -126,6 +119,12 @@ export interface GlobalSearchRow extends BaseItem {
 }
 
 /**
+ * Item numbers per query in `findIdsByItemNumbers`: well under Postgres's
+ * 65,535 bind parameters, leaving room for the design ids beside them.
+ */
+const ITEM_NUMBER_LOOKUP_CHUNK = 10_000
+
+/**
  * Service layer for item search operations
  * Extracted from ItemService to keep search logic separate from CRUD operations
  */
@@ -152,6 +151,10 @@ export class ItemSearchService {
       eq(items.itemType, type),
       notDeleted(),
     ]
+    // Every search in this file is a listing for someone to read, so each
+    // leaves out what a switched-off feature module owns.
+    const moduleVisible = moduleVisibleItemsCondition()
+    if (moduleVisible) conditions.push(moduleVisible)
 
     // Only return current revisions by default (avoid duplicates from working copies)
     if (criteria.currentOnly !== false) {
@@ -332,6 +335,10 @@ export class ItemSearchService {
    * and hope their targets are on the first page. Lookup is by exact number,
    * so the result is complete for the set asked about however large the
    * design is.
+   *
+   * The set is looked up in chunks. Each number is a bind parameter, and an
+   * import has no row cap, so one `IN (…)` over a large enough sheet would
+   * pass Postgres's 65,535-parameter limit and fail the whole lookup.
    */
   static async findIdsByItemNumbers(
     itemNumbers: Array<string>,
@@ -342,37 +349,39 @@ export class ItemSearchService {
         itemNumbers.map((n) => n.trim().toLowerCase()).filter(Boolean),
       ),
     ]
-    if (wanted.length === 0) return new Map()
-
-    const conditions = [
-      inArray(sql`lower(${items.itemNumber})`, wanted),
-      notDeleted(),
-    ]
-
-    if (options?.currentOnly !== false) {
-      conditions.push(eq(items.isCurrent, true))
-    }
-
-    if (options?.designIds) {
-      conditions.push(
-        options.designIds.length > 0
-          ? inArray(items.designId, options.designIds)
-          : sql`false`,
-      )
-    }
-
-    const rows = await db
-      .select({ id: items.id, itemNumber: items.itemNumber })
-      .from(items)
-      .where(and(...conditions))
-
     const byNumber = new Map<string, string>()
-    for (const row of rows) {
-      if (!row.itemNumber) continue
-      const key = row.itemNumber.toLowerCase()
-      // First writer wins, so a caller's own freshly-created items (seeded
-      // into the map before this lookup) are never displaced by an older one
-      if (!byNumber.has(key)) byNumber.set(key, row.id)
+
+    for (let i = 0; i < wanted.length; i += ITEM_NUMBER_LOOKUP_CHUNK) {
+      const chunk = wanted.slice(i, i + ITEM_NUMBER_LOOKUP_CHUNK)
+      const conditions = [
+        inArray(sql`lower(${items.itemNumber})`, chunk),
+        notDeleted(),
+      ]
+
+      if (options?.currentOnly !== false) {
+        conditions.push(eq(items.isCurrent, true))
+      }
+
+      if (options?.designIds) {
+        conditions.push(
+          options.designIds.length > 0
+            ? inArray(items.designId, options.designIds)
+            : sql`false`,
+        )
+      }
+
+      const rows = await db
+        .select({ id: items.id, itemNumber: items.itemNumber })
+        .from(items)
+        .where(and(...conditions))
+
+      for (const row of rows) {
+        if (!row.itemNumber) continue
+        const key = row.itemNumber.toLowerCase()
+        // First writer wins, so a caller's own freshly-created items (seeded
+        // into the map before this lookup) are never displaced by an older one
+        if (!byNumber.has(key)) byNumber.set(key, row.id)
+      }
     }
     return byNumber
   }
@@ -418,7 +427,11 @@ export class ItemSearchService {
       )
     }
 
-    const conditions = [searchCondition, notDeleted()]
+    const conditions = [
+      searchCondition,
+      notDeleted(),
+      moduleVisibleItemsCondition(),
+    ]
 
     // Only return current revisions by default
     if (options?.currentOnly !== false) {
@@ -488,6 +501,8 @@ export class ItemSearchService {
       // Definitions only: usages would show the same item once per structure
       isNull(items.usageOf),
     ]
+    const moduleVisible = moduleVisibleItemsCondition()
+    if (moduleVisible) conditions.push(moduleVisible)
 
     // An empty readable-type set matches nothing — see GlobalSearchCriteria.
     conditions.push(
@@ -675,10 +690,10 @@ export class ItemSearchService {
    *
    * Read from the type handler, which is where every other service reads it
    * (CheckoutService, UsageService, the generic row copy). This was a switch
-   * listing ten of the thirteen types, and it had already fallen behind: Tool,
-   * PhysicalPart and WorkOrder were missing, so `GET /api/v1/items` returned
-   * them with no type-specific fields at all and the Tools list page rendered
-   * an empty column for every one of them.
+   * listing ten of the thirteen types, and it had already fallen behind: three
+   * were missing, so `GET /api/v1/items` returned them with no type-specific
+   * fields at all and their list pages rendered an empty column for every one
+   * of them.
    */
   private static getTypeTable(type: string) {
     return getTypeHandler(type)?.table ?? null
@@ -703,12 +718,8 @@ export class ItemSearchService {
         'leadTimeDays',
       ],
       Document: ['description', 'fileName', 'mimeType'],
-      Requirement: ['description', 'type', 'priority', 'category'],
-      SystemElement: ['description', 'elementKind'],
       Task: ['description', 'assignee', 'priority', 'dueDate'],
       ChangeOrder: ['changeType', 'priority', 'reasonForChange'],
-      TestPlan: ['scope', 'environment'],
-      TestCase: ['testType', 'executionStatus'],
       Issue: [
         'description',
         'severity',
@@ -718,13 +729,6 @@ export class ItemSearchService {
         'resolution',
         'rootCause',
       ],
-      WorkInstruction: [
-        'description',
-        'estimatedTime',
-        'difficulty',
-        'safetyNotes',
-        'requiredTools',
-      ],
       Software: [
         'description',
         'softwareType',
@@ -733,18 +737,11 @@ export class ItemSearchService {
         'targetHardware',
         'toolchain',
       ],
-      Tool: ['toolType', 'toolSubtype', 'manufacturer', 'model', 'location'],
-      PhysicalPart: ['instanceKind', 'serialNumber', 'lotNumber', 'erpRef'],
-      WorkOrder: [
-        'quantity',
-        'quantityCompleted',
-        'priority',
-        'dueDate',
-        'customerOrder',
-      ],
     }
 
-    const columns = typeSpecificColumns[type] || []
+    const columns =
+      typeSpecificColumns[type] ??
+      Object.keys(getTypeHandler(type)?.filterColumns ?? {})
     return Object.keys(columnFilters).some((col) => columns.includes(col))
   }
 
@@ -782,18 +779,6 @@ export class ItemSearchService {
         mimeType: documents.mimeType,
         fileSize: documents.fileSize,
       },
-      Requirement: {
-        description: requirements.description,
-        type: requirements.type,
-        priority: requirements.priority,
-        category: requirements.category,
-        verificationMethod: requirements.verificationMethod,
-        verificationStatus: requirements.verificationStatus,
-      },
-      SystemElement: {
-        description: systemElements.description,
-        elementKind: systemElements.elementKind,
-      },
       Task: {
         description: tasks.description,
         assignee: tasks.assignee,
@@ -809,15 +794,6 @@ export class ItemSearchService {
         riskLevel: changeOrders.riskLevel,
         impactAssessmentStatus: changeOrders.impactAssessmentStatus,
       },
-      TestPlan: {
-        scope: testPlans.scope,
-        environment: testPlans.environment,
-      },
-      TestCase: {
-        testType: testCases.testType,
-        executionStatus: testCases.executionStatus,
-        environment: testCases.environment,
-      },
       Issue: {
         description: issues.description,
         severity: issues.severity,
@@ -827,13 +803,6 @@ export class ItemSearchService {
         resolution: issues.resolution,
         rootCause: issues.rootCause,
       },
-      WorkInstruction: {
-        description: workInstructions.description,
-        estimatedTime: workInstructions.estimatedTime,
-        difficulty: workInstructions.difficulty,
-        safetyNotes: workInstructions.safetyNotes,
-        requiredTools: workInstructions.requiredTools,
-      },
       Software: {
         description: software.description,
         softwareType: software.softwareType,
@@ -841,26 +810,6 @@ export class ItemSearchService {
         version: software.version,
         targetHardware: software.targetHardware,
         toolchain: software.toolchain,
-      },
-      Tool: {
-        toolType: tools.toolType,
-        toolSubtype: tools.toolSubtype,
-        manufacturer: tools.manufacturer,
-        model: tools.model,
-        location: tools.location,
-      },
-      PhysicalPart: {
-        instanceKind: physicalParts.instanceKind,
-        serialNumber: physicalParts.serialNumber,
-        lotNumber: physicalParts.lotNumber,
-        erpRef: physicalParts.erpRef,
-      },
-      WorkOrder: {
-        quantity: workOrders.quantity,
-        quantityCompleted: workOrders.quantityCompleted,
-        priority: workOrders.priority,
-        dueDate: workOrders.dueDate,
-        customerOrder: workOrders.customerOrder,
       },
     }
 
@@ -871,7 +820,8 @@ export class ItemSearchService {
     }
 
     // Check type-specific columns
-    const typeColumns = typeColumnMaps[type]
+    const typeColumns =
+      typeColumnMaps[type] ?? getTypeHandler(type)?.filterColumns
     if (typeColumns?.[columnId]) {
       return this.buildFilterForColumn(typeColumns[columnId], filterValue)
     }
@@ -961,18 +911,6 @@ export class ItemSearchService {
         mimeType: documents.mimeType,
         fileSize: documents.fileSize,
       },
-      Requirement: {
-        description: requirements.description,
-        type: requirements.type,
-        priority: requirements.priority,
-        category: requirements.category,
-        verificationMethod: requirements.verificationMethod,
-        verificationStatus: requirements.verificationStatus,
-      },
-      SystemElement: {
-        description: systemElements.description,
-        elementKind: systemElements.elementKind,
-      },
       Task: {
         description: tasks.description,
         assignee: tasks.assignee,
@@ -988,15 +926,6 @@ export class ItemSearchService {
         riskLevel: changeOrders.riskLevel,
         impactAssessmentStatus: changeOrders.impactAssessmentStatus,
       },
-      TestPlan: {
-        scope: testPlans.scope,
-        environment: testPlans.environment,
-      },
-      TestCase: {
-        testType: testCases.testType,
-        executionStatus: testCases.executionStatus,
-        environment: testCases.environment,
-      },
       Issue: {
         description: issues.description,
         severity: issues.severity,
@@ -1006,13 +935,6 @@ export class ItemSearchService {
         resolution: issues.resolution,
         rootCause: issues.rootCause,
       },
-      WorkInstruction: {
-        description: workInstructions.description,
-        estimatedTime: workInstructions.estimatedTime,
-        difficulty: workInstructions.difficulty,
-        safetyNotes: workInstructions.safetyNotes,
-        requiredTools: workInstructions.requiredTools,
-      },
       Software: {
         description: software.description,
         softwareType: software.softwareType,
@@ -1020,26 +942,6 @@ export class ItemSearchService {
         version: software.version,
         targetHardware: software.targetHardware,
         toolchain: software.toolchain,
-      },
-      Tool: {
-        toolType: tools.toolType,
-        toolSubtype: tools.toolSubtype,
-        manufacturer: tools.manufacturer,
-        model: tools.model,
-        location: tools.location,
-      },
-      PhysicalPart: {
-        instanceKind: physicalParts.instanceKind,
-        serialNumber: physicalParts.serialNumber,
-        lotNumber: physicalParts.lotNumber,
-        erpRef: physicalParts.erpRef,
-      },
-      WorkOrder: {
-        quantity: workOrders.quantity,
-        quantityCompleted: workOrders.quantityCompleted,
-        priority: workOrders.priority,
-        dueDate: workOrders.dueDate,
-        customerOrder: workOrders.customerOrder,
       },
     }
 
@@ -1052,7 +954,8 @@ export class ItemSearchService {
     }
 
     // Check type-specific columns
-    const typeColumns = typeColumnMaps[type]
+    const typeColumns =
+      typeColumnMaps[type] ?? getTypeHandler(type)?.filterColumns
     if (typeColumns?.[criteria.sortField]) {
       return paginatedOrderBy(
         direction(typeColumns[criteria.sortField]),
@@ -1069,9 +972,8 @@ export class ItemSearchService {
    * already have it from a join.
    *
    * The handler's own reader, for the same reason as `getTypeTable`: this was
-   * a second switch, one type further behind than that one (it was also
-   * missing WorkInstruction), and the two could drift from each other as well
-   * as from the registry.
+   * a second switch, one type further behind than that one, and the two could
+   * drift from each other as well as from the registry.
    */
   private static async getTypeSpecificData(
     type: string,

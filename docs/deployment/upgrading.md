@@ -13,7 +13,7 @@ as of v0.5.0 — the first release that ships migration files.
 `db:push` diffs the live database against the code and applies the
 difference directly — fine for ephemeral databases, but it writes no
 history and cannot be reviewed. Released versions ship migration files
-under `cascadia-app*/drizzle/`, and `db:migrate` applies exactly the
+under `cascadia-app/drizzle/`, and `db:migrate` applies exactly the
 committed, reviewed SQL in order, recording each file in the journal
 (`drizzle.__drizzle_migrations`).
 
@@ -91,8 +91,8 @@ applies the baseline and every later migration, journal included. Then seed
 
 v0.6.0 adds the domain event log and the extensibility layer. The schema change
 is **additive and safe on a populated database**: new tables (`domain_events`,
-`event_consumers`, `webhook_subscriptions`, `webhook_deliveries`, and on the
-enterprise edition `odoo_sync_intents`), one sequence, and one deferred
+`event_consumers`, `webhook_subscriptions`, `webhook_deliveries`), one
+sequence, and one deferred
 constraint trigger. Nothing existing is altered or backfilled, so
 `npm run db:migrate` needs no downtime window beyond its own runtime.
 
@@ -154,6 +154,59 @@ any API; `testPlanId` on the wire is unchanged.
 `npm run db:check-backfills` replays each of these against seeded rows — see
 [Preflight the data-dependent migrations](#preflight-the-data-dependent-migrations).
 
+Three more changes are operational rather than schema:
+
+**Imports and item batch-create now run on the jobs worker.** The four
+`POST /api/v1/import/*` routes and `POST /api/v1/items/batch-create` queue
+their work as background jobs and answer `202` with a job id, which is what
+lifts their 500-row and 100-item caps. An install therefore needs RabbitMQ
+and the Node.js jobs worker for import to work at all: without the queue
+these routes answer `503`, and without a worker their jobs wait in `queued`.
+An API client or script that called them must change to poll
+`GET /api/v1/jobs/{id}` and read the completed job's `result`, which is the
+body these routes used to return — see
+[How an import runs](../api/import.md#how-an-import-runs).
+
+**CAD conversion moves into the jobs worker.** STEP and IGES files are now
+converted by an OCCT WebAssembly converter inside the Node.js jobs worker, and
+the Python `cad-converter` service is opt-in. Three things follow:
+
+- The jobs worker now needs what the converter had: the vault (the same volume
+  or object-storage settings as the app) and memory — a conversion peaks
+  between one and three gigabytes, and a worker without that much free refuses
+  the file with a message saying so rather than being OOM-killed. A jobs
+  worker sized for notifications and reports wants its memory limit raised
+  before it takes conversions.
+- The old converter keeps running until it is removed. `docker compose up -d`
+  does not stop a container whose service has moved behind a profile, and the
+  converter's durable `cad-worker` queue stays bound either way. Stop and
+  remove the container and delete that queue — or keep the Python converter on
+  purpose, by setting `CAD_CONVERTER=python` on the app, the jobs worker and
+  the converter and starting it with `--profile cad-python`.
+- A source checkout that runs the worker with `npm run jobs:worker:dev` needs
+  the converter's assets, which are not in the repository: `npm run occt:fetch`.
+- The quickstart demo (`docker-compose.demo.yml`) no longer has a Python
+  converter. A demo stack started from an earlier copy of the file keeps its
+  `cascadia-demo-cad-converter` container until you start the new file with
+  `--remove-orphans`.
+- The reference manifests under `docs/orchestration/deployments/` changed to
+  match: the Kubernetes jobs deployment's memory limit is `5Gi` (it was `1Gi`,
+  under which no file converts), and it and the distributed jobs compose now
+  give the worker the vault settings the app has. If you deployed from a copy
+  of those files, carry the changes over.
+
+[CAD Conversion](./cad-converter.md) has the modes, the limits and what each
+kind of failure does.
+
+**The worker's derived queue name changes again**, because the jobs worker
+now handles more job types: the five import ones (`import.parts`,
+`import.documents`, `import.requirements`, `import.issues`,
+`items.batch-create`) and CAD conversion. As in v0.6.0, the old queue
+survives, still bound and accumulating messages nobody consumes: **delete it
+after the upgrade**, or pin `WORKER_QUEUE_NAME`. The same holds for any later
+change of `CAD_CONVERTER`, since the mode decides whether the worker handles
+conversions.
+
 ## Upgrading an install created before v0.5.0
 
 Pre-0.5 databases were created by `db:push`, which writes no migration
@@ -164,7 +217,7 @@ this:**
 ```bash
 # 1. Back up the database.
 # 2. See where db:baseline thinks the database sits. Writes nothing:
-npm run db:baseline -- --check   # community edition: prefix CASCADIA_APP=cascadia
+npm run db:baseline -- --check
 # 3. Record the migrations it already satisfies:
 npm run db:baseline
 # 4. Apply the ones it does not, and every upgrade after this:
@@ -304,32 +357,33 @@ after an upgrade.
 
 ## Consolidating unpublished migrations
 
-A migration that has never been published has never reached a database
-other than a development one upstream. Before it is first published, a run
-of them may be folded into a single file — which is what happened to the
-twenty-five (nineteen in the community edition) that the two remediation
+A migration is _unpublished_, in this document's sense, while `main` has
+never carried it: it has reached no database other than a development one.
+Before it first lands on `main`, a run of them may be folded into a single
+file — which is what happened to the
+nineteen that the two remediation
 programs produced after `v0.5.0`. It happened in two passes: the first
 program's were folded while the second was still running, and the result was
 folded again with the second's into the same `0001_remediation`. Folding a
-file that is itself a fold is fine; what matters is that nothing in it was
-ever published.
+file that is itself a fold is fine; what matters is that nothing in it had
+ever reached `main`.
 
 This is the standing practice, not an occasional cleanup: each wave of
-development arrives in this repository as **one** new migration per edition,
-folded from however many the work minted upstream. Development iterates
-freely there; what publishes is the consolidated result.
+development reaches `main` as **one** new migration, folded from
+however many the work minted on its branch. Development iterates freely
+there; what lands is the consolidated result.
 
 This is allowed because it is not an edit in the sense above: no database
 that ran those files ends up disagreeing with one that runs the consolidated
 one. Three things make that true, and all three have to hold:
 
-1. **Every folded migration is unpublished.** A release tag is not the line —
-   publication is. A production database can only be tracking what this
-   repository's `main` has carried, tagged or not, so check what `main`
-   already holds under `cascadia-app*/drizzle/`: anything there stays where it is,
-   forever. (This is stricter than the release check the first fold used —
-   `git ls-tree -r --name-only v0.5.0 -- cascadia-app*/drizzle/` — which is only
-   equivalent while nothing has been published since the tag.)
+1. **Every folded migration is one `main` has never carried.** A release tag
+   is not the line — `main` is. A production database can only be tracking
+   what `main` has carried, tagged or not, so check what `main` already holds
+   under `cascadia-app/drizzle/`: anything there stays where it is, forever.
+   (This is stricter than the release check the first fold used —
+   `git ls-tree -r --name-only v0.5.0 -- cascadia-app/drizzle/` — which is only
+   equivalent while nothing has landed since the tag.)
 2. **The consolidated file keeps the `when` of the _last_ migration it
    folds.** Drizzle applies on `created_at < folderMillis`, so the timestamp
    chosen decides exactly which databases skip the file, and only one choice
@@ -407,17 +461,15 @@ for.
 
 ## Rules for maintainers
 
-- Every schema change ships with migrations for **both editions** — run
-  `npm run db:generate` and `CASCADIA_APP=cascadia npm run db:generate`,
-  commit what appears under `cascadia-app*/drizzle/`. CI fails otherwise.
+- Every schema change ships with its migration — run `npm run db:generate`
+  and commit what appears under `cascadia-app/drizzle/`. That includes a
+  module's tables (`cascadia-design-engine/src/db/schema/`), which reach
+  drizzle-kit through `cascadia-app/src/modules.schema.ts`. CI fails otherwise.
 - Never edit a committed migration file. Nothing verifies the stored hash,
   so an edit does not fail — it silently divides your installs into those
   that ran the old statements and those that ran the new. Fix forward with a
   new migration.
 - **Consolidating unpublished migrations is the one exception**, and it is a
   deliberate operation rather than an edit — see "Consolidating unpublished
-  migrations" above. It happens once per wave, right before the publish that
-  ships it, so each publish carries at most one new migration per edition.
-- The enterprise migrations are proprietary (they name module tables) and
-  never publish; the community migrations under `cascadia-app/drizzle/`
-  ship to the public repo. the publish pipeline's verification step checks both directions.
+  migrations" above. It happens once per wave, right before the release that
+  ships it, so each release carries at most one new migration.

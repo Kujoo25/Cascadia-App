@@ -51,7 +51,7 @@ item_relationships
 ├── modifiedBy      UUID → users.id
 ```
 
-**Unique constraint**: `(sourceId, targetId, relationshipType)` -- a parent can only have one BOM link to a given child. A BOM that would list the same child on two lines (the same screw under two find numbers) carries **one** line with the summed quantity instead; `POST /api/v1/relationships/batch-create` rejects the second line with `DUPLICATE_RELATIONSHIP` rather than writing a partial structure. See [Edge identity](../api/relationships.md#edge-identity).
+**Unique index** (`item_relationships_edge_unique`): `(sourceId, targetId, relationshipType, option, targetMakeCode)` plus, on a BOM line, `referenceDesignator`. A parent can list one child on several lines when each sits at its own reference designators (`R1` and `R2`), or under its own option condition or target execution. Two lines with the same designators (or none) are one line twice, whatever their find numbers: `POST /api/v1/relationships/batch-create` rejects the second with `DUPLICATE_RELATIONSHIP` rather than writing a partial structure. See [Edge identity](../api/relationships.md#edge-identity).
 
 **Indexes**: `sourceId`, `targetId`, `relationshipType`, and a composite index on `(sourceDesignId, targetDesignId)` for cross-design queries.
 
@@ -116,7 +116,8 @@ A text field used primarily for electrical and electronic components to identify
 - Optional field
 - Examples: `R1`, `R2`, `C1`, `U1`, `J1-J4`
 - Supports comma-separated lists for multiple instances
-- Stored as free text to accommodate various naming conventions
+- Stored as free text to accommodate various naming conventions, trimmed, with a blank stored as none
+- Part of a BOM line's identity: the same child may appear on a parent once per distinct designator value, so `R1` (qty 1) and `R2` (qty 1) can be two lines, or one line `R1, R2` (qty 2). Values are compared as text — overlapping lists such as `R1, R2` and `R2, R3` are not detected
 
 ### History Tracking
 
@@ -125,6 +126,7 @@ All three fields are tracked in the commit history. When a relationship field ch
 - `bom_quantity_changed` -- quantity was modified
 - `bom_refdes_changed` -- reference designator was modified
 - `bom_findnumber_changed` -- find number was modified
+- `bom_metadata_changed` -- the line's custom attributes (its `metadata`) were modified
 - `bom_added` / `bom_removed` -- entire relationship was added or removed
 
 ---
@@ -564,7 +566,7 @@ designs table:
 
 ### Creation Process
 
-`MbomService.createFromEbom()` (`cascadia-api/src/services/MbomService.ts`) handles MBOM creation:
+`MbomService.createFromEbom()` (`cascadia-manufacturing/src/services/MbomService.ts`) handles MBOM creation:
 
 1. Validates the source is an Engineering design
 2. Creates a new Manufacturing design with source tracking
@@ -596,13 +598,13 @@ The `upstreamChanges` table tracks when the source EBOM changes, allowing the MB
 
 ### Relationship CRUD
 
-| Method | Endpoint                             | Description                                                            |
-| ------ | ------------------------------------ | ---------------------------------------------------------------------- |
-| GET    | `/api/v1/items/:id/relationships`    | Get relationships for an item (optional `?type=BOM&branch=<id>`)       |
-| POST   | `/api/v1/items/:id/relationships`    | Add a relationship                                                     |
-| PUT    | `/api/v1/relationships/:id`          | Update relationship fields (quantity, findNumber, referenceDesignator) |
-| DELETE | `/api/v1/relationships/:id`          | Remove a relationship                                                  |
-| POST   | `/api/v1/relationships/batch-create` | Batch create up to 500 relationships                                   |
+| Method | Endpoint                             | Description                                                                      |
+| ------ | ------------------------------------ | -------------------------------------------------------------------------------- |
+| GET    | `/api/v1/items/:id/relationships`    | Get relationships for an item (optional `?type=BOM&branch=<id>`)                 |
+| POST   | `/api/v1/items/:id/relationships`    | Add a relationship                                                               |
+| PUT    | `/api/v1/relationships/:id`          | Update relationship fields (quantity, findNumber, referenceDesignator, metadata) |
+| DELETE | `/api/v1/relationships/:id`          | Remove a relationship                                                            |
+| POST   | `/api/v1/relationships/batch-create` | Batch create up to 500 relationships                                             |
 
 ### Design Structure
 
@@ -649,7 +651,7 @@ The `upstreamChanges` table tracks when the source EBOM changes, allowing the MB
 | `cascadia-api/src/items/services/ItemRelationshipService.ts`       | Relationship CRUD with branch merging            |
 | `cascadia-api/src/items/services/ImpactAssessmentService.ts`       | Where-used traversal and impact analysis         |
 | `cascadia-api/src/services/CrossDesignReferenceService.ts`         | Cross-design reference management                |
-| `cascadia-api/src/services/MbomService.ts`                         | MBOM creation and upstream change tracking       |
+| `cascadia-manufacturing/src/services/MbomService.ts`               | MBOM creation and upstream change tracking       |
 | `cascadia-api/src/services/ChangeOrderMergeService.ts`             | BOM relationship copying during ECO release      |
 | `cascadia-commons/src/import/bom-parser.ts`                        | BOM format detection and relationship extraction |
 | `cascadia-commons/src/import/types.ts`                             | BOM import type definitions                      |

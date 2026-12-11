@@ -44,33 +44,22 @@ export const RESOURCES = [
   'jobs',
   'lifecycles',
   'manufacturer-parts',
-  'mbom',
-  'packages',
   'parts',
-  'physical-parts',
   'programs',
   'relationships',
   'reports',
-  'requirements',
   'roles',
   'setup',
   'software',
-  'sysml',
-  'system-elements',
   'tags',
   'tasks',
-  'test-cases',
-  'test-plans',
   'thread',
-  'tools',
   'users',
   // Webhook subscriptions are instance configuration, not a view of any
   // other resource, so they get their own entry rather than hanging off
   // `admin` — whose dependents reach `items` and `lifecycles`, and a rotate
   // click has no business invalidating the item surface.
   'webhooks',
-  'work-instructions',
-  'work-orders',
   'workspaces',
 ] as const
 

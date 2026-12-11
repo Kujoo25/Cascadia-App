@@ -40,34 +40,16 @@ This project adheres to the [Contributor Covenant Code of Conduct](./CODE_OF_CON
 
 ### How your pull request gets merged
 
-Your pull request merges here, on `main`, as the merge button says. It is worth
-knowing what happens afterwards, because one step is unusual.
+Your pull request merges here, on `main`, as the merge button says, and that is
+the end of it: this repository is the upstream for Cascadia's core. Review, CI
+and discussion all happen here, in public, on your branch; a maintainer merges
+it, and your commits stay yours, author and all.
 
-This repository is **generated**. Cascadia is dual licensed, and both editions
-are built from a single upstream tree in which this AGPL edition is one package.
-Publishing copies that package here; it does not merge in the other direction.
-So a change that lands only here would be reverted by the next publish, and the
-publisher refuses to run until the upstream tree reproduces it.
-
-What that means in practice:
-
-1. You open the pull request here, as normal. Review, CI and discussion all
-   happen here, in public, on your branch.
-2. A maintainer merges it. Your commits are yours — the merge preserves the
-   author on every one of them — and the review thread stays attached to them.
-3. The maintainer cherry-picks the same commits upstream, again preserving you
-   as the author, and the next publish confirms that upstream and this
-   repository now hold the same tree.
-
-Step 3 is a maintainer's chore, not yours, and nothing about it changes your
-pull request. If it turns up something that has to change — a conflict with
-unreleased upstream work, usually — you will hear about it on the thread.
-
-A **branch** here whose commits you did not push is a maintainer's, not a
-mistake: work in progress and contributors' branches both get published to
-`feature/…` and `fix/…` so they can be read and reviewed in the open before
-anything reaches `main`. Only `main` is generated in the strict sense; those
-branches are for looking at.
+Cascadia is dual licensed: Cascadia PLM LLC also offers this same code under a
+commercial license (see [LICENSING.md](./LICENSING.md)), which is why
+contributions come under the [CLA](./CLA.md). There is no second codebase —
+core and every module, the design engine included, live in this repository, so
+there is no other tree for your change to be reconciled with.
 
 ## Development Setup
 
@@ -183,6 +165,6 @@ See [CLAUDE.md](./CLAUDE.md) for the full architecture reference.
 
 ## License and CLA
 
-Cascadia is an open-core, dual-licensed project: the core is [AGPL-3.0](./LICENSE), and the same code is also offered under a commercial license. See [LICENSING.md](./LICENSING.md) for the full policy, including exactly which capabilities stay open.
+Cascadia is open source and dual-licensed: everything in this repository is [AGPL-3.0](./LICENSE), and the same code is also offered under a commercial license. That license covers Cascadia's own code; third-party copyleft components are provided under their upstream licenses or left out, as the agreement specifies. See [LICENSING.md](./LICENSING.md) for the full policy.
 
-Because of dual licensing, external contributions require signing our [Contributor License Agreement](./CLA.md). It's quick: a bot will prompt you on your first pull request, and you sign by replying with a single comment. You retain ownership of your work; the CLA grants the project the license needed to keep the open-core model viable.
+Because of dual licensing, external contributions require signing our [Contributor License Agreement](./CLA.md). It's quick: a bot will prompt you on your first pull request, and you sign by replying with a single comment. You retain ownership of your work; the CLA grants the project the license needed to keep dual licensing possible.

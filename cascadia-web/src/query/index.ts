@@ -57,9 +57,6 @@ export {
   designCountsQuery,
   designDetailQuery,
   designFamiliesQuery,
-  designGapAnalysisQuery,
-  designArchitectureQuery,
-  designRtmQuery,
   designHistoryGraphQuery,
   designGridQuery,
   designListQuery,
@@ -99,11 +96,6 @@ export type {
   ChangeOrderSummary as EcoSummary,
   EditableChangeOrder,
 } from './options/change-orders'
-export {
-  testCaseExecutionsQuery,
-  testPlanTestCasesQuery,
-} from './options/tests'
-export type { TestExecution, TestPlanTestCase } from './options/tests'
 export { itemModelVersionsQuery } from './options/model-versions'
 export type {
   ModelVersionEntry,
@@ -125,7 +117,6 @@ export {
   programHistoryGraphQuery,
   programListQuery,
   programMembersQuery,
-  programRequirementsRollupQuery,
   programScopeGraphQuery,
 } from './options/programs'
 export type { ProgramCounts } from './options/programs'
@@ -141,52 +132,6 @@ export type {
   WorkspaceDetail,
   WorkspaceItem,
 } from './options/workspaces'
-export {
-  partWorkInstructionsQuery,
-  workInstructionAlertCountQuery,
-  workInstructionAlertsQuery,
-  workInstructionDetailQuery,
-  workInstructionOperationsQuery,
-  workInstructionResolvedParametricsQuery,
-  workInstructionUsageQuery,
-} from './options/work-instructions'
-export {
-  workOrderDetailQuery,
-  workOrderExecutionQuery,
-  workOrderExecutionsQuery,
-  workOrderInstructionQuery,
-  workOrderInstructionsQuery,
-  workOrderListQuery,
-  workOrderMaterialsQuery,
-  workOrderProducedQuery,
-  workOrderQualificationQuery,
-} from './options/work-orders'
-export type {
-  QualificationEvidence,
-  QualificationGap,
-  QualificationRow,
-  WorkOrderList,
-  WorkOrderMaterial,
-  WorkOrderProducedUnit,
-  WorkOrderQualification,
-} from './options/work-orders'
-export {
-  physicalPartAsBuiltQuery,
-  physicalPartDetailQuery,
-  physicalPartEvidenceQuery,
-  physicalPartGenealogyQuery,
-  physicalPartListQuery,
-} from './options/physical-parts'
-export type {
-  AsBuiltComparison,
-  AsBuiltLine,
-  GenealogyNode,
-  PhysicalPartDetail,
-  PhysicalPartEvidenceLink,
-  PhysicalPartGenealogy,
-  PhysicalPartRow,
-  PhysicalPartSearch,
-} from './options/physical-parts'
 export {
   activeUserListQuery,
   adminUserListQuery,
@@ -285,8 +230,13 @@ export type {
   EventTypeSummary,
 } from './options/events'
 export { jobDetailQuery, jobListQuery, jobStatusQuery } from './options/jobs'
-export type { Job, JobDetail, JobLog, JobStatusSnapshot } from './options/jobs'
-export { packageListQuery } from './options/packages'
+export type {
+  Job,
+  JobDetail,
+  JobLog,
+  JobStatusSnapshot,
+  JobSummary,
+} from './options/jobs'
 export { itemCheckoutQuery } from './options/checkout'
 export {
   itemBomTreeQuery,
@@ -311,7 +261,11 @@ export type {
   ItemRelationshipContext,
   ItemThreadParams,
 } from './options/relationships'
-export { branchDetailQuery, designStatusQuery } from './options/branches'
+export {
+  branchDetailQuery,
+  createRequiresBranch,
+  designStatusQuery,
+} from './options/branches'
 export type { BranchDetail, DesignStatus } from './options/branches'
 export {
   enterpriseSearchQuery,
@@ -321,8 +275,6 @@ export type { SearchResultRow } from './options/enterprise-search'
 export { itemSearchQuery, itemTextSearchQuery } from './options/item-search'
 export type { ItemSearchParams } from './options/item-search'
 export { itemHistoryQuery } from './options/item-history'
-export { upstreamChangesQuery } from './options/mbom'
-export type { UpstreamChange } from './options/mbom'
 export {
   aiDialogQuery,
   aiSessionMessagesQuery,

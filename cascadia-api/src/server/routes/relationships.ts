@@ -9,6 +9,7 @@ import {
   optionConditionSchema,
 } from '@cascadia/commons/types/variants'
 import { hasPermission } from '@cascadia/commons/auth/permissions'
+import { relationshipMetadataSchema } from '@cascadia/commons/items/relationships/metadata'
 import { tagged } from '../adapter'
 import type { OptionCondition } from '@cascadia/commons/types/variants'
 import { db } from '@/db'
@@ -22,6 +23,7 @@ import { ItemService } from '@/items/services/ItemService'
 import { ItemRelationshipService } from '@/items/services/ItemRelationshipService'
 import { getResourceType } from '@/items/item-type-resources'
 import { apiHandler, jsonResponse } from '@/api/handler'
+import { rejectUnknownKeys } from '@/api/strict-body'
 // Register item types (server-side version)
 import '@/items/registerItemTypes.server'
 
@@ -51,7 +53,7 @@ const relationshipDataSchema = z.object({
   quantity: z.union([z.number(), z.string()]).optional(),
   referenceDesignator: z.string().optional(),
   findNumber: z.number().optional(),
-  metadata: z.record(z.string(), z.any()).optional(),
+  metadata: relationshipMetadataSchema.optional(),
   option: optionConditionSchema.nullish(),
   targetMakeCode: makeCodeSchema
     .nullish()
@@ -66,6 +68,8 @@ type RelationshipData = z.infer<typeof relationshipDataSchema>
  * `relationshipDataSchema` above; per-line rejection into `errors[]` is what a
  * batch endpoint is for.
  */
+const strictRelationshipDataSchema = rejectUnknownKeys(relationshipDataSchema)
+
 const batchCreateBodySchema = z.object({
   relationships: z.array(z.record(z.string(), z.unknown())).min(1).max(500),
   replaceExisting: z.boolean().optional(),
@@ -252,7 +256,9 @@ app.post(
           []
 
         body.relationships.forEach((rawRelationship, index) => {
-          const parsed = relationshipDataSchema.safeParse(rawRelationship)
+          // Strict, like every `body:` schema: an unknown key on a line
+          // rejects that line instead of being dropped from it.
+          const parsed = strictRelationshipDataSchema.safeParse(rawRelationship)
           if (!parsed.success) {
             errors.push({
               relationship: rawRelationship,
@@ -267,16 +273,18 @@ app.post(
         })
 
         // A BOM that repeats the same complete edge identity is one line twice.
-        // Conditions and target executions are part of that identity, so the
-        // same child may still appear in several valid configurations.
+        // Conditions, target executions and a BOM line's reference
+        // designators are part of that identity, so the same child may still
+        // appear in several valid configurations, or at several positions.
         const duplicates = ItemRelationshipService.findDuplicateEdges(
           candidates.map((c) => c.relData),
         )
         if (duplicates.length > 0) {
           throw new ValidationError(
             'A relationship may appear only once per source, target, type, ' +
-              'option condition and target execution; combine the duplicate ' +
-              'lines and sum their quantities',
+              'option condition, target execution and (on a BOM line) ' +
+              'reference designators; combine the duplicate lines and sum ' +
+              'their quantities',
             duplicates.map(({ index, firstIndex, edge }) => ({
               field: `relationships[${candidates[index]!.index}]`,
               message:
@@ -315,6 +323,7 @@ app.post(
               relationshipType: itemRelationships.relationshipType,
               option: itemRelationships.option,
               targetMakeCode: itemRelationships.targetMakeCode,
+              referenceDesignator: itemRelationships.referenceDesignator,
             })
             .from(itemRelationships)
             .where(inArray(itemRelationships.sourceId, sourceIds))
@@ -361,6 +370,7 @@ app.post(
                 relationshipType,
                 option,
                 targetMakeCode,
+                referenceDesignator,
               }),
             )
           ) {
@@ -419,12 +429,15 @@ app.post(
 
 // PUT /api/relationships/:relationshipId
 /**
- * The three fields an edge's own row carries. All optional — an absent key
- * leaves the column alone, `null` clears it.
+ * The fields an edge's own row carries. All optional — an absent key leaves
+ * the column alone, `null` clears it.
  *
  * `quantity` is stored as text and a number is accepted for it (a client
  * sending `2` rather than `"2"` has always worked), so it is coerced here
  * rather than at the driver.
+ *
+ * `metadata` is replaced whole, not merged key by key: send the full set the
+ * edge should carry. The server's own keys are outside it either way.
  */
 const relationshipEditSchema = z.object({
   quantity: z
@@ -433,6 +446,12 @@ const relationshipEditSchema = z.object({
     .nullish(),
   referenceDesignator: z.string().max(200).nullish(),
   findNumber: z.number().int().min(0).max(1_000_000).nullish(),
+  metadata: relationshipMetadataSchema
+    .nullish()
+    .describe(
+      "Replaces the edge's caller-owned metadata keys as a whole; null " +
+        'clears them. Server-maintained keys (`affirmed`) are kept either way.',
+    ),
   option: optionConditionSchema
     .nullish()
     .describe('Product variants: null makes the line fixed again.'),

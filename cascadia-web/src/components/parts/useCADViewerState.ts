@@ -3,11 +3,14 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { pickDefaultCadFile } from '@cascadia/commons/vault/cad-model-choice'
 import { useCADViewerKeyboard } from './useCADViewerKeyboard'
 import type { CADModelStats, CADViewerHandle } from './CADViewer'
 import type {
   BackgroundPreset,
   MaterialPreset,
+  ProjectionMode,
+  RenderMode,
   StandardView,
 } from './CADViewerTypes'
 import type { CADFileEntry } from './cad-types'
@@ -46,10 +49,26 @@ export interface CADViewerState {
   showViewer: boolean
   setShowViewer: (show: boolean) => void
 
-  wireframe: boolean
-  toggleWireframe: () => void
+  /** How the model is drawn; the presets are shaded, shaded + feature edges, wireframe. */
+  renderMode: RenderMode
+  setRenderMode: (mode: RenderMode) => void
+  /** Camera projection. */
+  projection: ProjectionMode
+  toggleProjection: () => void
+  /** Download a PNG of the current view. */
+  snapshot: () => void
   showGrid: boolean
   toggleGrid: () => void
+  /** Two-point distance measurement mode. */
+  measureMode: boolean
+  toggleMeasure: () => void
+  /** Part subtrees hidden in the viewer, by glTF node key. */
+  hiddenNodeKeys: Array<string>
+  /** When set, only this part's subtree (and its ancestors) is visible. */
+  soloNodeKey: string | null
+  hideNode: (nodeKey: string) => void
+  showOnlyNode: (nodeKey: string) => void
+  showAllNodes: () => void
   fullscreen: boolean
   toggleFullscreen: () => void
   background: BackgroundPreset
@@ -103,8 +122,12 @@ export function useCADViewerState({
   const [selectedFile, setSelectedFile] = useState<CADFileEntry | null>(null)
   const [modelStats, setModelStats] = useState<Partial<CADModelStats>>({})
   const [showViewer, setShowViewer] = useState(true)
-  const [wireframe, setWireframe] = useState(false)
+  const [renderMode, setRenderMode] = useState<RenderMode>('shaded')
+  const [projection, setProjection] = useState<ProjectionMode>('perspective')
   const [showGrid, setShowGrid] = useState(false)
+  const [measureMode, setMeasureMode] = useState(false)
+  const [hiddenNodeKeys, setHiddenNodeKeys] = useState<Array<string>>([])
+  const [soloNodeKey, setSoloNodeKey] = useState<string | null>(null)
   const [fullscreen, setFullscreen] = useState(false)
   const [background, setBackground] = useState<BackgroundPreset>('dark')
   const [material, setMaterial] = useState<MaterialPreset>('default')
@@ -114,19 +137,12 @@ export function useCADViewerState({
   const containerRef = useRef<HTMLDivElement>(null)
 
   // Follow the file list: keep the user's choice while it is still present,
-  // otherwise pick the best default. Colour-bearing GLB first, because that
-  // is the only format that renders per-face colour; then the part's own
-  // primary model; then any primary; then whatever there is.
+  // otherwise pick the best default — by the rule the server also applies
+  // when it resolves a part to its model for an assembly step.
   useEffect(() => {
     setSelectedFile((current) => {
       if (current && files.some((f) => f.id === current.id)) return current
-      return (
-        files.find((f) => f.fileType === 'glb' && f.hasColors) ??
-        files.find((f) => f.isPrimaryModel && f.source === 'direct') ??
-        files.find((f) => f.isPrimaryModel) ??
-        files.at(0) ??
-        null
-      )
+      return pickDefaultCadFile(files)
     })
   }, [files])
 
@@ -167,11 +183,38 @@ export function useCADViewerState({
   }, [])
 
   const toggleWireframe = useCallback(() => {
-    setWireframe((prev) => !prev)
+    setRenderMode((prev) => (prev === 'wireframe' ? 'shaded' : 'wireframe'))
+  }, [])
+  const toggleProjection = useCallback(() => {
+    setProjection((prev) =>
+      prev === 'perspective' ? 'orthographic' : 'perspective',
+    )
+  }, [])
+  const snapshot = useCallback(() => {
+    viewerRef.current?.snapshot()
   }, [])
   const toggleGrid = useCallback(() => {
     setShowGrid((prev) => !prev)
   }, [])
+  const hideNode = useCallback((nodeKey: string) => {
+    setSoloNodeKey(null)
+    setHiddenNodeKeys((previous) =>
+      previous.includes(nodeKey) ? previous : [...previous, nodeKey],
+    )
+  }, [])
+  const showOnlyNode = useCallback((nodeKey: string) => {
+    setHiddenNodeKeys([])
+    setSoloNodeKey(nodeKey)
+  }, [])
+  const showAllNodes = useCallback(() => {
+    setHiddenNodeKeys([])
+    setSoloNodeKey(null)
+  }, [])
+  // Visibility belongs to the model on screen; a different file starts whole.
+  useEffect(() => {
+    setHiddenNodeKeys([])
+    setSoloNodeKey(null)
+  }, [selectedFile?.id])
 
   const keyboardActions = useMemo(
     () => ({
@@ -207,10 +250,22 @@ export function useCADViewerState({
     showFile,
     showViewer,
     setShowViewer,
-    wireframe,
-    toggleWireframe,
+    renderMode,
+    setRenderMode,
+    projection,
+    toggleProjection,
+    snapshot,
     showGrid,
     toggleGrid,
+    measureMode,
+    toggleMeasure: () => {
+      setMeasureMode((mode) => !mode)
+    },
+    hiddenNodeKeys,
+    soloNodeKey,
+    hideNode,
+    showOnlyNode,
+    showAllNodes,
     fullscreen,
     toggleFullscreen,
     background,

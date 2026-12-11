@@ -6,7 +6,6 @@ import { AlertCircle, Download, FileSpreadsheet, Upload, X } from 'lucide-react'
 import {
   ACCEPTED_EXTENSIONS,
   MAX_FILE_SIZE,
-  MAX_IMPORT_ROWS,
   ParseError,
   autoDetectMappings,
   getImportConfig,
@@ -21,6 +20,7 @@ import type {
 import { Badge, Button } from '@/components/ui'
 import { cn } from '@/utils'
 import { apiErrorFromResponse } from '@/api/client'
+import { downloadBlob } from '@/utils/download'
 
 interface FileUploadStepProps {
   itemType?: ImportItemType
@@ -118,15 +118,10 @@ export function FileUploadStep({
         )
       }
 
-      const blob = await response.blob()
-      const url = URL.createObjectURL(blob)
-      const a = document.createElement('a')
-      a.href = url
-      a.download = `${config.pluralLabel.toLowerCase()}-import-template.csv`
-      document.body.appendChild(a)
-      a.click()
-      document.body.removeChild(a)
-      URL.revokeObjectURL(url)
+      downloadBlob(
+        await response.blob(),
+        `${config.pluralLabel.toLowerCase()}-import-template.csv`,
+      )
     } catch {
       setError('Failed to download template')
     }
@@ -147,8 +142,7 @@ export function FileUploadStep({
           Upload your {config.pluralLabel.toLowerCase()} file
         </h3>
         <p className="text-sm text-slate-600 dark:text-slate-400 mt-1">
-          Excel (.xlsx) or CSV files are supported. Maximum {MAX_IMPORT_ROWS}{' '}
-          rows.
+          Excel (.xlsx) or CSV files are supported, with any number of rows.
         </p>
       </div>
 

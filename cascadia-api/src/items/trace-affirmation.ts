@@ -2,6 +2,7 @@
 // Copyright (c) 2026 Cascadia PLM LLC
 
 import { catalogValues } from '@cascadia/commons/items/relationships/catalog'
+import { AFFIRMATION_KEY } from '@cascadia/commons/items/relationships/metadata'
 
 import type { SuspectReason } from '@cascadia/commons/items/suspect-reason'
 
@@ -59,8 +60,11 @@ export function isSuspectable(relationshipType: string): boolean {
   return SUSPECTABLE_RELATIONSHIP_TYPES.has(relationshipType)
 }
 
-/** The key under which an edge's `metadata` holds its affirmation. */
-export const AFFIRMATION_KEY = 'affirmed'
+/**
+ * The key under which an edge's `metadata` holds its affirmation. Declared in
+ * commons with the other reserved metadata keys, which no caller may write.
+ */
+export { AFFIRMATION_KEY }
 
 export interface TraceAffirmation {
   /** The version row the edge hung off when the claim was affirmed. */
@@ -206,4 +210,26 @@ export function suspectStateOf(
   if (affirmed.targetId !== currentTargetId) reasons.push('target_revised')
 
   return { suspect: reasons.length > 0, reasons, affirmation }
+}
+
+/**
+ * The suspect flag a trace reader attaches to each link it lists — see
+ * above. A link whose state could not be computed
+ * (the edge vanished between the two reads) is reported as not suspect.
+ */
+export interface SuspectLinkFields {
+  suspect: boolean
+  suspectReasons: Array<SuspectReason>
+}
+
+/** The `SuspectLinkFields` for one listed link, from a `suspectStatesFor` read. */
+export function suspectFields(
+  states: Map<string, SuspectState>,
+  relationshipId: string,
+): SuspectLinkFields {
+  const state = states.get(relationshipId)
+  return {
+    suspect: state?.suspect ?? false,
+    suspectReasons: state?.reasons ?? [],
+  }
 }

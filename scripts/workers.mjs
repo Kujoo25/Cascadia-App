@@ -8,22 +8,18 @@
  *   node scripts/workers.mjs stop
  *   node scripts/workers.mjs logs
  *
- * The set of workers is a property of the edition, not a constant. The CAD
- * *converter* is core; the CAD *generator* and the *FreeCAD runner* are
- * proprietary and their directories are absent from the published tree — so a
- * script naming all of them would fail there with a compose build error about
- * a missing context.
- *
- * Presence on disk is the test rather than a flag, for the same reason
- * `core:standalone` deletes the packages instead of unimporting them: a
- * directory that is not there cannot be misconfigured into being there.
+ * The CAD *converter* serves core's file previews; the CAD *generator*
+ * (CadQuery) and the *FreeCAD runner* serve the design engine's generative
+ * CAD. All three live in this tree. Each is still filtered by presence on
+ * disk, so a checkout that drops a worker directory gets a working script
+ * rather than a compose build error about a missing context.
  */
 
 import { execFileSync } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { config as loadEnv } from 'dotenv'
-import { appDir, appTsconfig, resolveApp } from './edition.mjs'
+import { APP, APP_DIR, APP_TSCONFIG } from './app.mjs'
 
 // `.env` is what compose reads too, so the check below sees the same values
 // the containers will. A real environment variable still wins.
@@ -33,11 +29,38 @@ const CAD_WORKERS = [
   ['cascadia-workers-cad', 'cad-converter-dev'],
   ['cascadia-workers-cad-generator', 'cad-generator-dev'],
   ['cascadia-workers-freecad-runner', 'freecad-runner-dev'],
+  ['cascadia-workers-kicad', 'kicad-worker-dev'],
+  ['cascadia-workers-firmware', 'firmware-worker-dev'],
+  ['cascadia-workers-sim', 'sim-worker-dev'],
 ]
 
 const services = CAD_WORKERS.filter(([dir]) => existsSync(dir)).map(
   ([, service]) => service,
 )
+
+/**
+ * `CAD_CONVERTER` decides whether the Python converter runs at all: `python`
+ * makes it the converter, `multi` runs it behind the Node converter, and
+ * `node` (the default) and `off` mean it is not started. Read here the way
+ * the worker reads it — from `.env`, loaded above — so the two cannot
+ * disagree about which converter this checkout runs.
+ */
+const CAD_CONVERTER = (process.env.CAD_CONVERTER ?? '').trim().toLowerCase()
+const CONVERTER_SERVICE = 'cad-converter-dev'
+const runsPythonConverter =
+  CAD_CONVERTER === 'python' || CAD_CONVERTER === 'multi'
+
+/** The containers this run starts and tails: every one but an unused converter. */
+const activeServices = services.filter(
+  (service) => service !== CONVERTER_SERVICE || runsPythonConverter,
+)
+
+/**
+ * The converter sits behind its own profile so that `--profile cad` — the
+ * design engine's workers — does not start it. Naming both profiles lets one
+ * compose command address whichever services are passed to it.
+ */
+const PROFILES = ['--profile', 'cad', '--profile', 'cad-python']
 
 /**
  * Refuse to start containerized workers against a database other than the
@@ -81,17 +104,12 @@ try {
     case 'dev': {
       assertComposeDatabaseMatches()
       run(['compose', 'up', '-d', 'rabbitmq'])
-      if (services.length > 0) {
-        run(['compose', '--profile', 'cad', 'up', '-d', ...services, '--build'])
+      if (activeServices.length > 0) {
+        run(['compose', ...PROFILES, 'up', '-d', ...activeServices, '--build'])
       }
       execFileSync(
         'npx',
-        [
-          'tsx',
-          '--tsconfig',
-          appTsconfig(),
-          `${appDir(resolveApp())}/src/jobs-worker.ts`,
-        ],
+        ['tsx', '--tsconfig', APP_TSCONFIG, `${APP_DIR}/src/jobs-worker.ts`],
         {
           stdio: 'inherit',
           shell: process.platform === 'win32',
@@ -106,12 +124,7 @@ try {
     case 'jobs':
       execFileSync(
         'npx',
-        [
-          'tsx',
-          '--tsconfig',
-          appTsconfig(),
-          `${appDir(resolveApp())}/src/jobs-worker.ts`,
-        ],
+        ['tsx', '--tsconfig', APP_TSCONFIG, `${APP_DIR}/src/jobs-worker.ts`],
         {
           stdio: 'inherit',
           shell: process.platform === 'win32',
@@ -119,7 +132,7 @@ try {
       )
       break
     case 'jobs:built': {
-      const entry = `.output/${resolveApp()}/server/jobs-worker.mjs`
+      const entry = `.output/${APP}/server/jobs-worker.mjs`
       if (!existsSync(entry)) {
         console.error(`${entry} does not exist — run \`npm run build\` first.`)
         process.exit(1)
@@ -128,16 +141,18 @@ try {
       break
     }
     case 'stop':
+      // Every service, not only the active ones: a converter started under an
+      // earlier CAD_CONVERTER value is still this script's to stop.
       if (services.length > 0) {
-        run(['compose', '--profile', 'cad', 'stop', ...services])
+        run(['compose', ...PROFILES, 'stop', ...services])
       }
       break
     case 'logs':
-      if (services.length === 0) {
+      if (activeServices.length === 0) {
         console.error('No containerized CAD workers in this tree.')
         process.exit(1)
       }
-      run(['compose', '--profile', 'cad', 'logs', '-f', ...services])
+      run(['compose', ...PROFILES, 'logs', '-f', ...activeServices])
       break
     default:
       console.error(

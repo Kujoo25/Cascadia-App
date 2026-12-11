@@ -8,8 +8,11 @@ import { markConflictReviewedRequestSchema } from '@cascadia/commons/services/ty
 import { tagged } from '../adapter'
 import type { ChangeOrder } from '@cascadia/commons/items/types/change-order'
 import type { SessionUser } from '@/auth/session'
+import { assertItemsModuleVisible } from '@/modules/visibility'
 import { requireRole } from '@/auth/server'
 import { ApprovalRegistry } from '@/lifecycles/approval-registry'
+import { assertNoUnknownKeys } from '@/api/strict-body'
+import { ItemTypeRegistry } from '@/items/registry'
 import { ItemService } from '@/items/services/ItemService'
 import { LifecycleService } from '@/services/LifecycleService'
 import { ChangeOrderService } from '@/items/services/ChangeOrderService'
@@ -23,6 +26,7 @@ import { LifecycleDefinitionService } from '@/lifecycles/LifecycleDefinitionServ
 import { LifecycleInstanceService } from '@/lifecycles/LifecycleInstanceService'
 import { ApprovalService } from '@/lifecycles/ApprovalService'
 import { apiHandler, created, jsonResponse } from '@/api/handler'
+import { itemReadEchoFields } from '@/api/item-read-echo'
 import {
   AlreadyExistsError,
   NotFoundError,
@@ -131,10 +135,9 @@ async function requireChangeOrderApprovalAccess(
 }
 
 /**
- * Collect whatever the licensed modules want carried into an approval vote.
+ * Collect whatever the registered modules want carried into an approval vote.
  *
- * Always called, and empty unless a module contributes — which is what lets
- * this route compile and run with the optional packages absent entirely. What
+ * Always called, and empty unless a module contributes. What
  * ends up inside is the module's business; this layer only forwards the
  * request, since that is what carries things like a client certificate.
  */
@@ -336,6 +339,17 @@ app.post(
           }
         }
 
+        // The envelope is passthrough; the rest is the ChangeOrder type's to
+        // validate, and its parse strips what it does not declare. Reject
+        // unknown keys here so a misspelled field is a 400, not a dropped one.
+        const typeConfig = ItemTypeRegistry.getType('ChangeOrder')
+        if (typeConfig) {
+          assertNoUnknownKeys(typeConfig.schema, {
+            ...data,
+            itemType: 'ChangeOrder',
+          })
+        }
+
         // Designs, branches and the running workflow are all part of the
         // creation; a failure in any of them leaves no change order behind
         const changeOrder = await ChangeOrderService.create(
@@ -387,6 +401,7 @@ app.put(
       {
         permission: ['change_orders', 'update'],
         body: changeOrderUpdateSchema,
+        ignoreKeys: () => itemReadEchoFields('ChangeOrder'),
         access: ({ params, user }) =>
           requireChangeOrderAccess(user.id, params.id),
       },
@@ -462,6 +477,14 @@ app.post(
       },
       async ({ body: data, params, user }) => {
         const { id } = params
+
+        // An item a switched-off feature module owns cannot ride a change
+        // order: it has no page to review it on.
+        await assertItemsModuleVisible(
+          ('items' in data ? data.items : [data]).flatMap((entry) =>
+            entry.affectedItemId ? [entry.affectedItemId] : [],
+          ),
+        )
 
         if ('items' in data) {
           const affectedItems = await ChangeOrderService.addAffectedItemsBatch(
@@ -708,11 +731,11 @@ app.get(
  * An approval vote.
  *
  * **Passthrough, deliberately.** `ApprovalRegistry.buildExtras` hands the raw
- * body to every registered interceptor, and the advanced-auditing module reads
- * `password` and `signatureMeaning` off it to build the digital signature. A
- * schema that stripped unknown keys would leave a signed instance quietly
- * unable to sign — the vote would land, unsigned, with no error anywhere. Core
- * validates what core reads and lets the modules' own fields through.
+ * body to every registered interceptor, which may read fields of its own off
+ * it — a password re-entered to sign the vote, say. A schema that stripped
+ * unknown keys would leave such a module quietly starved of its input — the
+ * vote would land without it, with no error anywhere. Core validates what core
+ * reads and lets the modules' own fields through.
  */
 const approvalVoteSchema = z
   .object({

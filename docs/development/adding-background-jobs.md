@@ -453,11 +453,10 @@ once; the claim in step 1 is what makes that harmless, so there is
 deliberately no cross-process lock around the sweep.
 
 The reap in step 4 skips any row whose type this process has no definition
-for — a community jobs worker sweeping a database that also carries
-enterprise rows, or a type dropped by an upgrade while rows of it are still
-in flight. Its timeout is simply unknowable here, so the row is left exactly
-as it is (warned about once per type per process) for whichever worker fleet
-does own the type.
+for — a worker built without a module whose rows the database carries, or a
+type dropped by an upgrade while rows of it are still in flight. Its timeout
+is simply unknowable here, so the row is left exactly as it is (warned about
+once per type per process) for whichever worker fleet does own the type.
 
 One deployment caveat: Python-executed types (CAD conversion/generation)
 park their retries in the same table, and the sweep that re-publishes them
@@ -542,14 +541,17 @@ of the sweep's way.
 
 ## Existing Job Types for Reference
 
-| Job Type                           | Routing Key                   | Handler | Description                                |
-| ---------------------------------- | ----------------------------- | ------- | ------------------------------------------ |
-| `notification.workflow.transition` | `jobs.notification.workflow`  | Node.js | Email on state change                      |
-| `design.clone`                     | `jobs.design.clone`           | Node.js | Clone a design with all items              |
-| `maintenance.cache.cleanup`        | `jobs.maintenance.cache`      | Node.js | Periodic cache cleanup                     |
-| `maintenance.events.prune`         | `jobs.maintenance.events`     | Node.js | Prunes the event and webhook delivery logs |
-| `workinstruction.part.changed`     | `jobs.workinstruction.part`   | Node.js | Alert on part change                       |
-| `cad.conversion.process`           | `jobs.cad.conversion`         | Python  | STEP/IGES to STL/GLB                       |
-| `cad.parametric.generate`          | `jobs.cad.parametric`         | Python  | Parametric CAD generation                  |
-| `generation.cad.freecad`           | `jobs.generation.cad.freecad` | Python  | FreeCAD script execution                   |
-| `generation.cad.ai`                | `jobs.generation.cad.ai`      | Node.js | AI CAD generation (FreeCAD)                |
+| Job Type                                                      | Routing Key                   | Handler | Description                                                        |
+| ------------------------------------------------------------- | ----------------------------- | ------- | ------------------------------------------------------------------ |
+| `notification.workflow.transition`                            | `jobs.notification.workflow`  | Node.js | Email on state change                                              |
+| `design.clone`                                                | `jobs.design.clone`           | Node.js | Clone a design with all items                                      |
+| `import.parts` (and `.documents`, `.requirements`, `.issues`) | `jobs.import.parts` (etc.)    | Node.js | Sheet import, no row limit; never retried                          |
+| `items.batch-create`                                          | `jobs.items.batch-create`     | Node.js | `POST /items/batch-create`; never retried                          |
+| `maintenance.cache.cleanup`                                   | `jobs.maintenance.cache`      | Node.js | Periodic cache cleanup                                             |
+| `maintenance.events.prune`                                    | `jobs.maintenance.events`     | Node.js | Prunes the event and webhook delivery logs                         |
+| `workinstruction.part.changed`                                | `jobs.workinstruction.part`   | Node.js | Alert on part change                                               |
+| `conversion.cad.step-to-stl`                                  | `jobs.conversion.cad`         | Node.js | STEP/IGES to GLB; the Python worker in `CAD_CONVERTER=python`      |
+| `conversion.cad.step-to-stl.python`                           | `jobs.conversion.cad-python`  | Python  | A conversion handed over in `CAD_CONVERTER=multi`; never submitted |
+| `cad.parametric.generate`                                     | `jobs.cad.parametric`         | Python  | Parametric CAD generation                                          |
+| `generation.cad.freecad`                                      | `jobs.generation.cad.freecad` | Python  | FreeCAD script execution                                           |
+| `generation.cad.ai`                                           | `jobs.generation.cad.ai`      | Node.js | AI CAD generation (FreeCAD)                                        |

@@ -9,7 +9,6 @@ import { resolveLifecycleType } from '@cascadia/commons/lifecycles/normalize'
 import type {
   LifecycleDefinition,
   LifecycleType,
-  WorkflowType,
 } from '@cascadia/commons/lifecycles/types'
 import { LifecycleTypeSelector } from '@/components/lifecycles/LifecycleTypeSelector'
 import { DriverSelector } from '@/components/lifecycles/DriverSelector'
@@ -132,8 +131,19 @@ function EditLifecyclePage() {
     try {
       await apiFetch(`/api/v1/lifecycles/${definition.id}`, {
         method: 'PUT',
+        // The fields the update accepts, named rather than spread: the
+        // definition here is the read, and its id, version and timestamps are
+        // not writable. (`workflowType` is not either — the update has never
+        // persisted it.)
         body: JSON.stringify({
-          ...definition,
+          name: definition.name,
+          description: definition.description,
+          states: definition.states,
+          applicableItemTypes: definition.applicableItemTypes,
+          changeActionMappings: definition.changeActionMappings,
+          isActive: definition.isActive,
+          revisionScheme: definition.revisionScheme,
+          phases: definition.phases,
           lifecycleType,
           drivers: lifecycleType === 'Driven' ? drivers : [],
           // For Driven lifecycles, clear transitions (states only)
@@ -251,12 +261,10 @@ function EditLifecyclePage() {
 
                 <div className="space-y-1.5">
                   <Label className="text-xs">Mode</Label>
-                  <Select
-                    value={definition.workflowType}
-                    onValueChange={(value: WorkflowType) =>
-                      handleChange({ ...definition, workflowType: value })
-                    }
-                  >
+                  {/* Mode is fixed at creation: a flexible instance copies the
+                      structure into itself when it starts, so flipping the
+                      mode would strand running instances on the wrong one. */}
+                  <Select value={definition.workflowType} disabled>
                     <SelectTrigger className="h-8 text-sm">
                       <SelectValue />
                     </SelectTrigger>
@@ -265,6 +273,10 @@ function EditLifecyclePage() {
                       <SelectItem value="flexible">Flexible</SelectItem>
                     </SelectContent>
                   </Select>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                    Set when the lifecycle is created and can&apos;t be changed.
+                    To switch modes, create a new lifecycle.
+                  </p>
                 </div>
 
                 <div className="space-y-1.5">

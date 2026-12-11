@@ -138,53 +138,50 @@ Both variables are required. The login page shows the GitHub button either way, 
 
 Cascadia includes an AI chatbot and design engine that require API keys from supported providers.
 
-| Variable            | Description                         |
-| ------------------- | ----------------------------------- |
-| `OPENAI_API_KEY`    | OpenAI API key for GPT models       |
-| `ANTHROPIC_API_KEY` | Anthropic API key for Claude models |
+| Variable            | Description                          |
+| ------------------- | ------------------------------------ |
+| `OPENAI_API_KEY`    | OpenAI API key for GPT models        |
+| `ANTHROPIC_API_KEY` | Anthropic API key for Claude models  |
+| `DEEPSEEK_API_KEY`  | DeepSeek API key for DeepSeek models |
 
 At least one of `OPENAI_API_KEY` or `ANTHROPIC_API_KEY` is required for AI features. If neither is set, the AI chatbot panel is hidden but the rest of the application works normally. AI CAD generation (the design engine's FreeCAD stages and the part **Generate CAD** action) uses the same provider and has no key of its own — see [CAD Services](../features/cad-services.md).
 
 AI settings can also be configured per-program via the Admin UI at `/admin/ai`. The `ai_settings` database table stores provider configuration that can override environment variables.
 
-### CAD converter (optional)
+### CAD conversion
 
-The CAD converter is a Python microservice that converts STEP/IGES files to STL and GLB formats. It runs in Docker.
-
-```bash
-# Start the CAD converter
-npm run cad:worker:dev
-
-# View logs
-npm run cad:worker:logs
-
-# Stop
-npm run cad:worker:stop
-```
-
-No additional environment variables are needed -- the converter connects to the same RabbitMQ and PostgreSQL instances.
-
-### Optional packages (licensed separately)
-
-Some functionality ships in the codebase but is only available on instances
-entitled to it. Entitlement is set at deploy time and read once at process
-start; there is deliberately no in-app toggle.
-
-| Variable            | Description                                                                 |
-| ------------------- | --------------------------------------------------------------------------- |
-| `CASCADIA_PACKAGES` | Comma-separated package ids, or `*` for all. Known ids: `advanced-auditing` |
+CAD conversion runs in the Node.js jobs worker: STEP/IGES files are tessellated
+into GLB by an OCCT WebAssembly converter, with no Python environment and no
+separate converter image. Start the jobs worker (or the default Docker stack,
+which includes it):
 
 ```bash
-CASCADIA_PACKAGES=advanced-auditing
+# Host dev: fetch the converter once, then RabbitMQ + the Node.js jobs worker
+npm run occt:fetch
+npm run jobs:worker:dev
+
+# Or the full container stack (postgres, app, rabbitmq, jobs-worker)
+docker compose up -d
 ```
 
-If unset, no optional packages are enabled and the rest of the application works
-normally. Administrators can see which packages an instance holds at `/admin`.
+The converter's two files are downloaded, not committed. `npm run occt:fetch`
+puts them in `cascadia-workers-job/occt/`; without them the worker starts,
+warns, and fails every conversion. The container image has them built in.
 
-**Advanced Auditing** adds digital signatures on workflow approvals and has its
-own configuration — including the reverse proxy setup required for CAC/PIV
-signing — documented with the package, which is not part of this edition. See
-[Advanced Auditing](../features/advanced-auditing.md).
+`CAD_CONVERTER` chooses the converter: `node` (the default, above), `python`
+(the Python converter only), `multi` (the built-in converter first, the Python
+converter for what is beyond it) or `off`. The app, the jobs worker and the
+Python converter each read it, so set it once in `.env`. The Python converter
+(pythonocc-core) is an opt-in service:
+
+```bash
+CAD_CONVERTER=python npm run cad:worker:dev   # the Python converter, --profile cad-python
+```
+
+It is safe to have both running: in every mode each conversion job is consumed
+by exactly one of them. [CAD Conversion](../deployment/cad-converter.md) has
+the file-size limits, the memory the built-in converter needs, and the detail
+of each mode.
 
 ---
 

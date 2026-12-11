@@ -4,10 +4,10 @@
 /**
  * The jobs worker itself — everything except which modules are attached.
  *
- * An app entry (`cascadia-app/src/jobs-worker.ts`) registers its edition's
+ * The app entry (`cascadia-app/src/jobs-worker.ts`) registers the app's
  * modules and then calls `runJobsWorker()`. Keeping the 100-odd lines of
- * queue-naming and shutdown logic here rather than duplicating them per app is
- * the whole reason this is a function and not an entry point.
+ * queue-naming and shutdown logic here, out of the composition root, is the
+ * whole reason this is a function and not an entry point.
  *
  * This package sits above the api: it imports the api's services, registry and
  * job definitions, and registers the handlers that run them. The api never
@@ -78,8 +78,14 @@ import { startWebhookDeliveryPump } from '@cascadia/api/webhooks/pump'
 import { RabbitMQClient } from '@cascadia/api/jobs/rabbitmq/client'
 import { JobTypeRegistry } from '@cascadia/api/jobs/registry'
 import { ItemTypeRegistry } from '@cascadia/api/items/registry'
+import { assertModuleConfiguration } from '@cascadia/api/modules/enablement'
 import { workerLogger } from '@cascadia/api/logging/logger'
 import { redactUrlCredentials } from '@cascadia/api/logging/redact-url'
+import {
+  cadConversionRunsInNode,
+  cadConverterModeFromEnv,
+} from '@cascadia/api/jobs/definitions/conversion/mode'
+import { converterSearchPath, findConverter } from './handlers/conversion-child'
 import { deadLetterDepth, startRetryScheduler } from './scheduler'
 import { JobWorker } from './worker'
 
@@ -204,6 +210,11 @@ export async function runJobsWorker(): Promise<void> {
   // in a way nothing reports.
   installProcessBackstops()
 
+  // A misspelt CASCADIA_DISABLED_MODULES stops this process the way it stops
+  // the app: the worker creates items too, and must agree with the app about
+  // which modules exist.
+  assertModuleConfiguration()
+
   // The database half of item-type registration, awaited for the same reason
   // the HTTP server awaits it: a job that resolves a lifecycle must see the
   // assigned one, not the shipped default.
@@ -244,6 +255,27 @@ export async function runJobsWorker(): Promise<void> {
   console.log('[Jobs Worker] Configuration:')
   console.log(`  Queue: ${queueName}`)
   console.log(`  Routing patterns: ${jobTypes.join(', ')}`)
+  const cadConverterMode = cadConverterModeFromEnv()
+  console.log(`  CAD converter: ${cadConverterMode}`)
+  if (cadConversionRunsInNode(cadConverterMode)) {
+    // The converter's .wasm is fetched, not committed, so a source checkout
+    // that never ran `npm run occt:fetch` has the handler and no converter.
+    // Say so now: otherwise the first anyone hears of it is a failed
+    // conversion.
+    const converter = await findConverter()
+    if (converter) {
+      console.log(
+        `  CAD converter assets: ${converter.dir} (${converter.release ?? 'no release pin'})`,
+      )
+    } else {
+      workerLogger.warn(
+        { searched: converterSearchPath() },
+        'CAD conversion is enabled but the OCCT wasm converter was not ' +
+          'found, so every conversion will fail. Set OCCT_WASM_DIR, or run ' +
+          '`npm run occt:fetch` in a source checkout.',
+      )
+    }
+  }
   console.log(`  Concurrency: ${concurrency}`)
   console.log(`  Timeout: ${timeout}ms`)
   console.log(`  Health port: ${healthPort}`)

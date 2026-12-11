@@ -1,9 +1,21 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Cascadia PLM LLC
 
-import { and, eq, inArray, isNull } from 'drizzle-orm'
+import { and, eq, inArray, isNull, ne } from 'drizzle-orm'
 import { BRANCH_TYPES } from '@cascadia/commons/versioning/branch-types'
-import { catalogEndMismatch } from '@cascadia/commons/items/relationships/catalog'
+import {
+  catalogEndMismatch,
+  catalogEntry,
+} from '@cascadia/commons/items/relationships/catalog'
+import {
+  sameUserMetadata,
+  userMetadataOf,
+  withUserMetadata,
+} from '@cascadia/commons/items/relationships/metadata'
+import {
+  normalizeReferenceDesignator,
+  referenceDesignatorKey,
+} from '@cascadia/commons/types/bom'
 import { isWorkingRevisionValue } from '@cascadia/commons/types/lifecycle'
 import {
   makeCodeSchema,
@@ -25,12 +37,11 @@ import {
   ValidationError,
 } from '../../errors'
 import { isUniqueViolation } from '../../errors/pg'
+import { resolveEdgeGuardEnd } from '../traceability-relationships'
 import {
-  DECOMPOSES_RELATIONSHIP,
-  VERIFIED_BY_RELATIONSHIP,
-  resolveEdgeGuardEnd,
-} from '../traceability-relationships'
-import { rollupVerificationForMasters } from '../../services/verification-rollup'
+  hasRelationshipEffect,
+  runRelationshipEffects,
+} from '../relationship-effects'
 import {
   SUSPECTABLE_RELATIONSHIP_TYPES,
   affirmationOf,
@@ -107,12 +118,35 @@ function relationshipExistsError(
   sourceId: string,
   targetId: string,
   relationshipType: string,
+  referenceDesignator?: string | null,
 ): AlreadyExistsError {
+  const at = referenceDesignatorKey(relationshipType, referenceDesignator)
   return new AlreadyExistsError(
     'Relationship',
-    `${sourceId} → ${targetId} (${relationshipType})`,
-    { sourceId, targetId, relationshipType },
+    `${sourceId} → ${targetId} (${relationshipType}${at ? ` at ${at}` : ''})`,
+    {
+      sourceId,
+      targetId,
+      relationshipType,
+      ...(at ? { referenceDesignator: at } : {}),
+    },
   )
+}
+
+/**
+ * The stored-row half of an edge's reference-designator identity, for a
+ * lookup that has to agree with `item_relationships_edge_unique`: on a BOM
+ * line the designator must match, a missing one matching only a missing one;
+ * on any other relationship it does not take part, so no condition at all.
+ */
+function referenceDesignatorMatches(
+  relationshipType: string,
+  referenceDesignator: string | null,
+) {
+  if (relationshipType !== 'BOM') return undefined
+  return referenceDesignator
+    ? eq(itemRelationships.referenceDesignator, referenceDesignator)
+    : isNull(itemRelationships.referenceDesignator)
 }
 
 /**
@@ -915,12 +949,14 @@ export class ItemRelationshipService {
 
   /**
    * An edge is identified by (sourceId, targetId, relationshipType, option,
-   * targetMakeCode) — the partial unique indexes on `item_relationships`. Two BOM lines
-   * naming the same child under different find numbers but the same option
-   * condition are therefore the *same* edge, and the quantity has to be
-   * aggregated onto one line; the same child under two different conditions
-   * is two lines. Callers use this to say so
-   * before the database does, because the driver's answer is a wall of SQL.
+   * targetMakeCode) and, on a BOM line, its reference designators — the
+   * `item_relationships_edge_unique` index. The same child at R1 and at R2,
+   * or under two different conditions, is two lines. Two BOM lines naming
+   * the same child with the same designators (or none) and the same
+   * condition are the *same* edge, however their find numbers differ, and
+   * the quantity has to be aggregated onto one line. Callers use this to say
+   * so before the database does, because the driver's answer is a wall of
+   * SQL.
    */
   static edgeKey(edge: {
     sourceId: string
@@ -928,6 +964,7 @@ export class ItemRelationshipService {
     relationshipType: string
     option?: OptionCondition | null
     targetMakeCode?: string | null
+    referenceDesignator?: string | null
   }): string {
     // NUL separates: it cannot occur in a uuid, a relationship type or the
     // canonical JSON of a condition, so no pair of distinct tuples can
@@ -938,6 +975,7 @@ export class ItemRelationshipService {
       edge.relationshipType,
       optionConditionKey(edge.option),
       edge.targetMakeCode?.toUpperCase() ?? '',
+      referenceDesignatorKey(edge.relationshipType, edge.referenceDesignator),
     ].join('\u0000')
   }
 
@@ -955,6 +993,7 @@ export class ItemRelationshipService {
       relationshipType: string
       option?: OptionCondition | null
       targetMakeCode?: string | null
+      referenceDesignator?: string | null
     },
   >(edges: Array<T>): Array<{ index: number; firstIndex: number; edge: T }> {
     const firstSeenAt = new Map<string, number>()
@@ -1188,27 +1227,28 @@ export class ItemRelationshipService {
   }
 
   /**
-   * `DECOMPOSES` is a tree. Refuse an edge that would close a loop: a child
-   * that is the parent itself, or a parent already somewhere beneath the
-   * child. Walked by master over every version row, so a loop that would
-   * exist on any branch is refused — conservative on purpose: an
-   * architecture that is a tree on main and a loop on a branch could not
-   * merge into anything coherent. The design's architecture read breaks a
-   * loop that reached the store anyway, so the view stays a forest.
+   * An edge type the catalog marks `acyclic` is a tree — a module's
+   * decomposition, say. Refuse an edge that would close a loop: a child that
+   * is the parent itself, or a parent already somewhere beneath the child.
+   * Walked by master over every version row, so a loop that would exist on
+   * any branch is refused — conservative on purpose: a structure that is a
+   * tree on main and a loop on a branch could not merge into anything
+   * coherent. A reader of the tree still breaks a loop that reached the store
+   * anyway.
    */
   private static async assertNoDecompositionCycle(
     relationshipType: string,
     source: PersistedItem | null,
     target: PersistedItem | null,
   ): Promise<void> {
-    if (relationshipType !== DECOMPOSES_RELATIONSHIP || !source || !target) {
+    if (!catalogEntry(relationshipType)?.acyclic || !source || !target) {
       return
     }
     const refuse = (why: string): never => {
       throw new ValidationError(why, [{ field: 'targetId', message: why }])
     }
     if (source.masterId === target.masterId) {
-      refuse(`${source.itemNumber} cannot decompose into itself`)
+      refuse(`${source.itemNumber} cannot sit beneath itself`)
     }
     const visited = new Set<string>([target.masterId])
     let frontier = [target.masterId]
@@ -1227,7 +1267,7 @@ export class ItemRelationshipService {
               itemRelationships.sourceId,
               rows.map((row) => row.id),
             ),
-            eq(itemRelationships.relationshipType, DECOMPOSES_RELATIONSHIP),
+            eq(itemRelationships.relationshipType, relationshipType),
           ),
         )
       if (edges.length === 0) break
@@ -1242,7 +1282,7 @@ export class ItemRelationshipService {
         if (row.masterId === source.masterId) {
           refuse(
             `${source.itemNumber} already sits beneath ${target.itemNumber}; ` +
-              `decomposing ${target.itemNumber} under it would close a loop`,
+              `placing ${target.itemNumber} under it would close a loop`,
           )
         }
         if (!visited.has(row.masterId)) {
@@ -1285,6 +1325,9 @@ export class ItemRelationshipService {
    * field updates: requireContentEditable throws unless the caller may edit
    * the source item right now. System flows (materialization, import) that
    * manage their own consistency pass options.bypassEditGuard.
+   *
+   * `data.metadata` is the caller's own keys; a reserved key in it is dropped
+   * (see `items/relationships/metadata.ts` in commons).
    */
   static async addRelationship(
     sourceId: string,
@@ -1295,6 +1338,7 @@ export class ItemRelationshipService {
       quantity?: string
       referenceDesignator?: string
       findNumber?: number
+      metadata?: Record<string, unknown> | null
       option?: OptionCondition | null
       targetMakeCode?: string | null
     },
@@ -1312,6 +1356,9 @@ export class ItemRelationshipService {
       targetId,
       relationshipType,
       data?.targetMakeCode,
+    )
+    const referenceDesignator = normalizeReferenceDesignator(
+      data?.referenceDesignator,
     )
 
     const sourceItem = await ItemService.findById(sourceId)
@@ -1350,12 +1397,18 @@ export class ItemRelationshipService {
           targetMakeCode
             ? eq(itemRelationships.targetMakeCode, targetMakeCode)
             : isNull(itemRelationships.targetMakeCode),
+          referenceDesignatorMatches(relationshipType, referenceDesignator),
         ),
       )
       .limit(1)
 
     if (existing.length > 0) {
-      throw relationshipExistsError(sourceId, targetId, relationshipType)
+      throw relationshipExistsError(
+        sourceId,
+        targetId,
+        relationshipType,
+        referenceDesignator,
+      )
     }
 
     let relationship: typeof itemRelationships.$inferSelect
@@ -1369,12 +1422,12 @@ export class ItemRelationshipService {
               targetId,
               relationshipType,
               quantity: data?.quantity,
-              referenceDesignator: data?.referenceDesignator,
+              referenceDesignator,
               findNumber: data?.findNumber,
               // A trace claim is born affirmed by its author, against the
               // rows it names — see items/trace-affirmation.ts.
               metadata: stampInitialAffirmation(
-                null,
+                userMetadataOf(data?.metadata),
                 { sourceId, targetId, relationshipType },
                 userId,
               ),
@@ -1389,17 +1442,16 @@ export class ItemRelationshipService {
         // resurface as a root the day the line is removed.
         await this.clearDesignationOfNestedTargets([inserted], tx)
 
-        // A verification link changes what the requirement's derived status
-        // is computed from, whichever path wrote the edge.
-        if (
-          relationshipType === VERIFIED_BY_RELATIONSHIP &&
-          targetItemForEvent
-        ) {
-          await rollupVerificationForMasters(
-            tx,
-            [targetItemForEvent.masterId],
-            { actorId: userId, cause: 'link', testCaseId: sourceId },
-          )
+        // State a module derives from this edge type — a requirement's
+        // verification status from its verification links — moves in the
+        // same transaction, whichever path wrote the edge.
+        if (targetItemForEvent) {
+          await runRelationshipEffects(tx, relationshipType, {
+            cause: 'link',
+            actorId: userId,
+            sourceId,
+            targetMasterIds: [targetItemForEvent.masterId],
+          })
         }
 
         // A BOM edit produced a commit and zero events, which made structure
@@ -1420,7 +1472,12 @@ export class ItemRelationshipService {
     } catch (error) {
       // The check above is not a lock; a concurrent insert still lands here.
       if (isUniqueViolation(error, { table: 'item_relationships' })) {
-        throw relationshipExistsError(sourceId, targetId, relationshipType)
+        throw relationshipExistsError(
+          sourceId,
+          targetId,
+          relationshipType,
+          referenceDesignator,
+        )
       }
       throw error
     }
@@ -1462,6 +1519,7 @@ export class ItemRelationshipService {
                         targetItemNumber: targetItem?.itemNumber,
                         quantity: data?.quantity,
                         findNumber: data?.findNumber,
+                        referenceDesignator,
                         targetMakeCode,
                       },
                       fieldCategory: 'relationship',
@@ -1540,11 +1598,14 @@ export class ItemRelationshipService {
         r.relationshipType,
         r.data.targetMakeCode,
       )
+      r.data.referenceDesignator =
+        normalizeReferenceDesignator(r.data.referenceDesignator) ?? undefined
     }
     const withOption = relationships.map((r) => ({
       ...r,
       option: r.data?.option ?? null,
       targetMakeCode: r.data?.targetMakeCode ?? null,
+      referenceDesignator: r.data?.referenceDesignator ?? null,
     }))
 
     // Duplicates inside the batch collide with each other, not with anything
@@ -1552,7 +1613,9 @@ export class ItemRelationshipService {
     const duplicates = this.findDuplicateEdges(withOption)
     if (duplicates.length > 0) {
       throw new ValidationError(
-        'A relationship may appear only once per (source, target, type)',
+        'A relationship may appear only once per source, target, type, ' +
+          'option condition, target execution and (on a BOM line) reference ' +
+          'designators',
         duplicates.map(({ index, firstIndex, edge }) => ({
           field: `relationships[${index}]`,
           message:
@@ -1666,8 +1729,10 @@ export class ItemRelationshipService {
               quantity: r.data?.quantity ?? null,
               referenceDesignator: r.data?.referenceDesignator ?? null,
               findNumber: r.data?.findNumber ?? null,
+              // Caller keys only: a reserved key in a line's metadata would
+              // otherwise land verbatim on any edge type that is not stamped.
               metadata: stampInitialAffirmation(
-                r.data?.metadata ?? null,
+                userMetadataOf(r.data?.metadata),
                 r,
                 r.userId,
               ),
@@ -1679,21 +1744,26 @@ export class ItemRelationshipService {
           .returning()
         await this.clearDesignationOfNestedTargets(rows, tx)
 
-        // Verification links written or replaced here move the derived
-        // status of the requirements they point at, as the single path does.
-        const verifiedTargets = [...cleared, ...rows]
-          .filter((edge) => edge.relationshipType === VERIFIED_BY_RELATIONSHIP)
-          .map((edge) => edge.targetId)
-        if (verifiedTargets.length > 0) {
+        // Edges written or replaced here move whatever a module derives
+        // from their type, as the single path does.
+        const targetsByType = new Map<string, Set<string>>()
+        for (const edge of [...cleared, ...rows]) {
+          if (!hasRelationshipEffect(edge.relationshipType)) continue
+          const targets = targetsByType.get(edge.relationshipType) ?? new Set()
+          targets.add(edge.targetId)
+          targetsByType.set(edge.relationshipType, targets)
+        }
+        for (const [type, targets] of targetsByType) {
           const targetRows = await tx
             .select({ masterId: items.masterId })
             .from(items)
-            .where(inArray(items.id, [...new Set(verifiedTargets)]))
-          await rollupVerificationForMasters(
-            tx,
-            targetRows.map((row) => row.masterId),
-            { actorId: relationships[0]?.userId ?? null, cause: 'link' },
-          )
+            .where(inArray(items.id, [...targets]))
+          await runRelationshipEffects(tx, type, {
+            cause: 'link',
+            actorId: relationships[0]?.userId ?? null,
+            sourceId: null,
+            targetMasterIds: targetRows.map((row) => row.masterId),
+          })
         }
 
         // The batch records what the one-at-a-time mutators record: each edge
@@ -1735,8 +1805,9 @@ export class ItemRelationshipService {
       // the whole INSERT with every bound parameter. Report neither.
       if (isUniqueViolation(error, { table: 'item_relationships' })) {
         throw new ValidationError(
-          'One or more relationships already exist (source, target and type ' +
-            'must be unique)',
+          'One or more relationships already exist (a child may repeat on a ' +
+            'parent only under a different option condition, target ' +
+            'execution or, on a BOM line, reference designators)',
           undefined,
           { relationshipCount: relationships.length },
         )
@@ -1808,6 +1879,7 @@ export class ItemRelationshipService {
               targetItemNumber: targetItem?.itemNumber,
               quantity: rel.data?.quantity,
               findNumber: rel.data?.findNumber,
+              referenceDesignator: rel.data?.referenceDesignator,
               targetMakeCode: rel.data?.targetMakeCode,
             },
             fieldCategory: 'relationship' as const,
@@ -1918,16 +1990,14 @@ export class ItemRelationshipService {
         .delete(itemRelationships)
         .where(eq(itemRelationships.id, relationshipId))
 
-      // A verification link removed changes what the requirement's derived
-      // status is computed from, whichever path removed it.
-      if (
-        relationship.relationshipType === VERIFIED_BY_RELATIONSHIP &&
-        targetItemForEvent
-      ) {
-        await rollupVerificationForMasters(tx, [targetItemForEvent.masterId], {
-          actorId: userId,
+      // An edge removed moves whatever a module derives from its type,
+      // whichever path removed it.
+      if (targetItemForEvent) {
+        await runRelationshipEffects(tx, relationship.relationshipType, {
           cause: 'unlink',
-          testCaseId: relationship.sourceId,
+          actorId: userId,
+          sourceId: relationship.sourceId,
+          targetMasterIds: [targetItemForEvent.masterId],
         })
       }
 
@@ -1990,6 +2060,7 @@ export class ItemRelationshipService {
                           targetItemNumber: targetItem?.itemNumber,
                           quantity: relationship.quantity,
                           findNumber: relationship.findNumber,
+                          referenceDesignator: relationship.referenceDesignator,
                           targetMakeCode: relationship.targetMakeCode,
                         },
                         newValue: null,
@@ -2022,8 +2093,13 @@ export class ItemRelationshipService {
 
   /**
    * Update a relationship's properties (quantity, referenceDesignator,
-   * findNumber, option and targetMakeCode). `option: null` makes the line fixed
-   * again; `targetMakeCode: null` removes the execution pin.
+   * findNumber, metadata, option and targetMakeCode). `option: null` makes the
+   * line fixed again; `targetMakeCode: null` removes the execution pin.
+   *
+   * `metadata` replaces the caller's keys as a whole — an object is the new
+   * set, `null` clears them — and never touches a reserved key: a trace
+   * claim's affirmation survives any metadata edit, and cannot be forged or
+   * erased through one (see `items/relationships/metadata.ts` in commons).
    */
   static async updateRelationship(
     relationshipId: string,
@@ -2032,6 +2108,7 @@ export class ItemRelationshipService {
       quantity?: string | null
       referenceDesignator?: string | null
       findNumber?: number | null
+      metadata?: Record<string, unknown> | null
       option?: OptionCondition | null
       targetMakeCode?: string | null
     },
@@ -2066,20 +2143,41 @@ export class ItemRelationshipService {
             existing.relationshipType,
             data.targetMakeCode,
           )
+    const metadata =
+      data.metadata === undefined
+        ? undefined
+        : withUserMetadata(existing.metadata, data.metadata)
+    const referenceDesignator =
+      data.referenceDesignator === undefined
+        ? undefined
+        : normalizeReferenceDesignator(data.referenceDesignator)
     const nextOption = option === undefined ? existing.option : option
     const nextTargetMakeCode =
       targetMakeCode === undefined ? existing.targetMakeCode : targetMakeCode
+    const nextReferenceDesignator =
+      referenceDesignator === undefined
+        ? existing.referenceDesignator
+        : referenceDesignator
     if (
       optionConditionKey(nextOption) !== optionConditionKey(existing.option) ||
-      nextTargetMakeCode !== existing.targetMakeCode
+      nextTargetMakeCode !== existing.targetMakeCode ||
+      referenceDesignatorKey(
+        existing.relationshipType,
+        nextReferenceDesignator,
+      ) !==
+        referenceDesignatorKey(
+          existing.relationshipType,
+          existing.referenceDesignator,
+        )
     ) {
-      // Changing the condition can collide with a sibling line on the same
-      // child; say so before the index does.
+      // Changing the condition or the designators can collide with a sibling
+      // line on the same child; say so before the index does.
       const collision = await db
         .select({ id: itemRelationships.id })
         .from(itemRelationships)
         .where(
           and(
+            ne(itemRelationships.id, existing.id),
             eq(itemRelationships.sourceId, existing.sourceId),
             eq(itemRelationships.targetId, existing.targetId),
             eq(itemRelationships.relationshipType, existing.relationshipType),
@@ -2089,6 +2187,10 @@ export class ItemRelationshipService {
             nextTargetMakeCode
               ? eq(itemRelationships.targetMakeCode, nextTargetMakeCode)
               : isNull(itemRelationships.targetMakeCode),
+            referenceDesignatorMatches(
+              existing.relationshipType,
+              nextReferenceDesignator,
+            ),
           ),
         )
         .limit(1)
@@ -2097,6 +2199,7 @@ export class ItemRelationshipService {
           existing.sourceId,
           existing.targetId,
           existing.relationshipType,
+          nextReferenceDesignator,
         )
       }
     }
@@ -2117,9 +2220,10 @@ export class ItemRelationshipService {
       modifiedAt: new Date(),
     }
     if (data.quantity !== undefined) updateData.quantity = data.quantity
-    if (data.referenceDesignator !== undefined)
-      updateData.referenceDesignator = data.referenceDesignator
+    if (referenceDesignator !== undefined)
+      updateData.referenceDesignator = referenceDesignator
     if (data.findNumber !== undefined) updateData.findNumber = data.findNumber
+    if (metadata !== undefined) updateData.metadata = metadata
     if (option !== undefined) updateData.option = option
     if (targetMakeCode !== undefined) updateData.targetMakeCode = targetMakeCode
 
@@ -2128,13 +2232,15 @@ export class ItemRelationshipService {
     // inside a design *and* a branch resolution that does not run for an edge
     // whose source has no design — so the event needs its own, available to
     // both.
+    const metadataChanged =
+      metadata !== undefined && !sameUserMetadata(existing.metadata, metadata)
     const changedFields = (
       [
         ['quantity', existing.quantity, data.quantity],
         [
           'referenceDesignator',
           existing.referenceDesignator,
-          data.referenceDesignator,
+          referenceDesignator,
         ],
         ['findNumber', existing.findNumber, data.findNumber],
         [
@@ -2146,7 +2252,9 @@ export class ItemRelationshipService {
       ] as const
     )
       .filter(([, before, after]) => after !== undefined && before !== after)
-      .map(([field]) => field)
+      .map(([field]): string => field)
+    // A JSON document, so compared by content rather than by reference.
+    if (metadataChanged) changedFields.push('metadata')
 
     const sourceItem = await ItemService.findById(existing.sourceId)
     const targetItem = await ItemService.findById(existing.targetId)
@@ -2160,13 +2268,14 @@ export class ItemRelationshipService {
           .where(eq(itemRelationships.id, relationshipId))
           .returning()
       } catch (error) {
-        // Changing the condition can collide with a sibling line on the same
-        // child; translate the index's refusal.
+        // Changing the condition or the designators can collide with a
+        // sibling line on the same child; translate the index's refusal.
         if (isUniqueViolation(error, { table: 'item_relationships' })) {
           throw relationshipExistsError(
             existing.sourceId,
             existing.targetId,
             existing.relationshipType,
+            nextReferenceDesignator,
           )
         }
         throw error
@@ -2260,8 +2369,8 @@ export class ItemRelationshipService {
           }
 
           if (
-            data.referenceDesignator !== undefined &&
-            existing.referenceDesignator !== data.referenceDesignator
+            referenceDesignator !== undefined &&
+            existing.referenceDesignator !== referenceDesignator
           ) {
             fieldChanges.push({
               fieldName: `bom_refdes_changed`,
@@ -2272,7 +2381,7 @@ export class ItemRelationshipService {
               },
               newValue: {
                 targetItemNumber: targetLabel,
-                referenceDesignator: data.referenceDesignator,
+                referenceDesignator,
               },
               fieldCategory: 'relationship',
             })
@@ -2292,6 +2401,24 @@ export class ItemRelationshipService {
               newValue: {
                 targetItemNumber: targetLabel,
                 findNumber: data.findNumber,
+              },
+              fieldCategory: 'relationship',
+            })
+          }
+
+          // The caller's keys only, on both sides: the reserved ones did not
+          // change, and an affirmation in a diff would read as if they had.
+          if (metadataChanged) {
+            fieldChanges.push({
+              fieldName: `bom_metadata_changed`,
+              fieldPath: `relationships.${existing.relationshipType}`,
+              oldValue: {
+                targetItemNumber: targetLabel,
+                metadata: userMetadataOf(existing.metadata),
+              },
+              newValue: {
+                targetItemNumber: targetLabel,
+                metadata: userMetadataOf(metadata),
               },
               fieldCategory: 'relationship',
             })

@@ -6,6 +6,7 @@ import {
   formatPartDesignation,
 } from '@cascadia/commons/types/variants'
 import type { BOMTreeNode } from './types'
+import { downloadDatedCsv } from '@/utils/download'
 
 interface ExportOptions {
   filename?: string
@@ -21,6 +22,7 @@ interface FlattenedNode {
   itemType: string
   quantity?: number
   findNumber?: number
+  referenceDesignator?: string
   option?: string
   targetMakeCode?: string
   designation: string
@@ -49,6 +51,7 @@ function flattenBomTree(
       itemType: node.itemType,
       quantity: node.quantity,
       findNumber: node.findNumber,
+      referenceDesignator: node.referenceDesignator ?? undefined,
       option: formatOptionText(node.option) || undefined,
       targetMakeCode: node.targetMakeCode ?? undefined,
       designation: formatPartDesignation({
@@ -113,6 +116,7 @@ export function exportBomTreeToCsv(
     'Type',
     'Quantity',
     'Find Number',
+    'Reference Designator',
     'Option',
     'Target Execution',
     'Design',
@@ -135,6 +139,7 @@ export function exportBomTreeToCsv(
       node.itemType,
       node.quantity ?? '',
       node.findNumber ?? '',
+      node.referenceDesignator ?? '',
       node.option ?? '',
       node.targetMakeCode ?? '',
       node.designCode ?? '',
@@ -154,15 +159,7 @@ export function exportBomTreeToCsv(
     ...rows.map((row) => row.join(',')),
   ].join('\n')
 
-  // Create and download file
-  const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' })
-  const link = document.createElement('a')
-  link.href = URL.createObjectURL(blob)
-  link.download = `${filename}-${new Date().toISOString().split('T')[0]}.csv`
-  document.body.appendChild(link)
-  link.click()
-  document.body.removeChild(link)
-  URL.revokeObjectURL(link.href)
+  downloadDatedCsv(csvContent, filename)
 }
 
 /**
@@ -211,12 +208,5 @@ export function exportAffectedItemsToCsv(
     ...rows.map((row) => row.join(',')),
   ].join('\n')
 
-  const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' })
-  const link = document.createElement('a')
-  link.href = URL.createObjectURL(blob)
-  link.download = `${filename}-${new Date().toISOString().split('T')[0]}.csv`
-  document.body.appendChild(link)
-  link.click()
-  document.body.removeChild(link)
-  URL.revokeObjectURL(link.href)
+  downloadDatedCsv(csvContent, filename)
 }

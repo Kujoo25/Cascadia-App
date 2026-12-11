@@ -25,18 +25,19 @@ Lists items with optional version context (branch, commit, or tag). Requires aut
 
 ### Query Parameters
 
-| Parameter        | Type    | Required    | Default | Description                                                              |
-| ---------------- | ------- | ----------- | ------- | ------------------------------------------------------------------------ |
-| `designId`       | UUID    | Recommended | -       | Design scope. Required for version-aware queries.                        |
-| `branch`         | string  | No          | -       | Branch name (e.g., `main`, `eco/ECO-2024-001`)                           |
-| `commit`         | UUID    | No          | -       | View items at a specific commit                                          |
-| `tag`            | UUID    | No          | -       | View items at a tagged version                                           |
-| `itemType`       | string  | No          | -       | Filter by type: `Part`, `Document`, `Requirement`, `Task`, `ChangeOrder` |
-| `state`          | string  | No          | -       | Filter by lifecycle state                                                |
-| `search`         | string  | No          | -       | Full-text search query                                                   |
-| `includeDeleted` | boolean | No          | `false` | Include soft-deleted items                                               |
-| `limit`          | integer | No          | `100`   | Maximum results (1-500)                                                  |
-| `offset`         | integer | No          | `0`     | Pagination offset                                                        |
+| Parameter            | Type    | Required    | Default | Description                                                                      |
+| -------------------- | ------- | ----------- | ------- | -------------------------------------------------------------------------------- |
+| `designId`           | UUID    | Recommended | -       | Design scope. Required for version-aware queries.                                |
+| `branch`             | string  | No          | -       | Branch name (e.g., `main`, `eco/ECO-2024-001`)                                   |
+| `commit`             | UUID    | No          | -       | View items at a specific commit                                                  |
+| `tag`                | UUID    | No          | -       | View items at a tagged version                                                   |
+| `itemType`           | string  | No          | -       | Filter by type: `Part`, `Document`, `Requirement`, `Task`, `ChangeOrder`         |
+| `state`              | string  | No          | -       | Filter by lifecycle state                                                        |
+| `search`             | string  | No          | -       | Full-text search query                                                           |
+| `includeDeleted`     | boolean | No          | `false` | Include soft-deleted items                                                       |
+| `limit`              | integer | No          | `100`   | Maximum results (1-500)                                                          |
+| `offset`             | integer | No          | `0`     | Pagination offset                                                                |
+| `includeFileSummary` | boolean | No          | `false` | Add `fileSummary`: each item's files counted (see below). Needs `documents:read` |
 
 ### Response
 
@@ -68,6 +69,46 @@ Lists items with optional version context (branch, commit, or tag). Requires aut
 }
 ```
 
+### File Summary
+
+`includeFileSummary=true` adds `fileSummary`, keyed by item id, with an entry
+for every item on the page — so a client that needs to know what each item has
+attached (a PDF yet? a STEP export?) asks once per page instead of once per
+item:
+
+```json
+"fileSummary": {
+  "550e8400-e29b-41d4-a716-446655440000": {
+    "total": 3,
+    "byCategory": {
+      "cad_model": 1,
+      "drawing": 2,
+      "specification": 0,
+      "analysis": 0,
+      "reference": 0,
+      "other": 0
+    },
+    "byExtension": { "pdf": 2, "step": 1 }
+  }
+}
+```
+
+The counts are the files `GET /api/v1/items/{itemId}/files` lists for that
+item in the same version context — files are
+[branch-scoped](../features/file-vault.md#branch-aware-storage). A file
+uploaded on an open change-order branch is counted when the list is read on
+that branch (`branch=eco/...`) and not on main. Each item is counted against
+its own design's main branch, so the list without `designId` counts what each
+item's detail page shows on main. Like that listing, it leaves out generated
+thumbnails and deleted files. Unlike it, each file counts once, at its latest
+version: the listing returns a checked-in file's earlier versions as rows of
+their own, the summary does not.
+
+`byCategory` always carries every [file category](../features/file-vault.md#file-categories);
+`byExtension` only the extensions present, lowercased and without the dot. A
+file with no category in the vocabulary, or no extension, counts toward
+`total` alone.
+
 ### Examples
 
 ```bash
@@ -82,6 +123,9 @@ curl /api/v1/items?designId=UUID&search=motor&limit=20
 
 # Without designId, falls back to legacy search
 curl /api/v1/items?itemType=Part&search=motor
+
+# What each item on an ECO branch has attached
+curl /api/v1/items?designId=UUID&branch=eco/ECO-2024-001&includeFileSummary=true
 ```
 
 ## Create Item
@@ -438,7 +482,15 @@ Search for items with autocomplete and type filtering.
 POST /api/v1/items/batch-create
 ```
 
-Create multiple items in a single request. Limited to 100 items per batch.
+Create multiple items in a single request, with no limit on how many. The
+batch runs as a **background job** on the jobs worker: the request authorizes
+the whole batch and queues it, and the job writes the rows.
+
+Everything is checked before anything is queued, against every row: the
+`create` permission for each item type in the batch, access to every design
+and branch a row names, and `system:manage` for `bypassBranchProtection`.
+Change orders are refused (create them with `POST /api/v1/change-orders`). A
+batch that fails any check is refused whole and nothing is queued.
 
 ### Request Body
 
@@ -469,24 +521,40 @@ Create multiple items in a single request. Limited to 100 items per batch.
 
 ### Response
 
-Returns `201` (all succeeded), `207` (partial success), or `400` (all failed):
+Returns `202 Accepted` with the job's id, and a `Location` header naming
+where to watch it:
+
+```json
+{ "data": { "jobId": "job-uuid" } }
+```
+
+Poll `GET /api/v1/jobs/{jobId}` until its `status` is `completed` (or
+`failed`/`cancelled`). The completed job's `result` reports every row —
+created, or failed with the reason; one failed row never stops the others:
 
 ```json
 {
-  "data": {
-    "created": [
-      { "id": "new-uuid-1", "itemNumber": "PRT-001", ... }
-    ],
-    "errors": [
-      {
-        "itemNumber": "DOC-001",
-        "error": "Failed to create item",
-        "details": "Item number already exists"
-      }
-    ]
-  }
+  "created": [
+    { "id": "new-uuid-1", "itemNumber": "PRT-001", ... }
+  ],
+  "errors": [
+    {
+      "itemNumber": "DOC-001",
+      "error": "Failed to create item",
+      "details": "Item number already exists"
+    }
+  ]
 }
 ```
+
+Returns `503` (`EXTERNAL_SERVICE_UNAVAILABLE`) when the job queue cannot be
+reached; nothing is queued. A batch job is never retried: rows created before
+a failure are kept. See [How an import runs](./import.md#how-an-import-runs)
+for the job lifecycle, which batch-create shares.
+
+> In v0.6 and earlier this endpoint wrote the rows inside the request, answered
+> `201`/`207`/`400` with the body that is now the job's `result`, and refused
+> batches over 100 items.
 
 ## Type-Specific Fields
 

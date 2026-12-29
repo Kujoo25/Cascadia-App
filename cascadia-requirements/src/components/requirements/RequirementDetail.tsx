@@ -42,6 +42,7 @@ import {
   Collapsible,
   CollapsibleContent,
   CollapsibleTrigger,
+  FieldList,
   Tabs,
   TabsContent,
   TabsList,
@@ -402,19 +403,19 @@ export function RequirementDetail({
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="flex items-center gap-4">
           <Link to="/requirements">
-            <Button variant="outline" size="icon">
+            <Button aria-label="Back" variant="outline" size="icon">
               <ArrowLeft className="h-4 w-4" />
             </Button>
           </Link>
           <div>
             <div className="flex items-center gap-3">
-              <h1 className="text-4xl font-bold text-slate-900 dark:text-white">
+              <h1 className="text-xl font-semibold text-fg">
                 {isCreateMode
                   ? 'Create New Requirement'
                   : currentRequirement.itemNumber}
               </h1>
               {!isCreateMode && isLoadingVersion && (
-                <Loader2 className="h-5 w-5 animate-spin text-slate-400" />
+                <Loader2 className="h-5 w-5 animate-spin text-fg-subtle" />
               )}
               {!isCreateMode && (
                 <>
@@ -443,7 +444,7 @@ export function RequirementDetail({
               {!isCreateMode && editLock.status?.isCheckedOut && (
                 <Badge
                   variant="outline"
-                  className="text-sm text-amber-600 dark:text-amber-400 border-amber-300 dark:border-amber-700"
+                  className="text-sm text-warning-fg border-warning-border"
                 >
                   <Lock className="h-3 w-3 mr-1" />
                   {editLock.heldByMe
@@ -452,7 +453,7 @@ export function RequirementDetail({
                 </Badge>
               )}
             </div>
-            <p className="text-slate-600 dark:text-slate-400 mt-1">
+            <p className="text-fg-secondary mt-1">
               {isCreateMode
                 ? 'Enter the details for the new requirement'
                 : `Revision ${currentRequirement.revision} • ${currentRequirement.name || 'Unnamed'}`}
@@ -596,7 +597,7 @@ export function RequirementDetail({
                   </CardDescription>
                 </CardHeader>
                 <CardContent>
-                  <dl className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                  <FieldList className="grid grid-cols-1 md:grid-cols-2 gap-6">
                     <ViewEditText
                       label="Item Number"
                       value={
@@ -655,7 +656,7 @@ export function RequirementDetail({
                           itemLabel="requirement"
                         />
                       )}
-                  </dl>
+                  </FieldList>
                 </CardContent>
               </Card>
 
@@ -667,7 +668,7 @@ export function RequirementDetail({
                   </CardDescription>
                 </CardHeader>
                 <CardContent>
-                  <dl className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                  <FieldList className="grid grid-cols-1 md:grid-cols-2 gap-6">
                     <ViewEditSelect
                       label="Type"
                       value={
@@ -725,7 +726,7 @@ export function RequirementDetail({
                       rows={4}
                       className="md:col-span-2"
                     />
-                  </dl>
+                  </FieldList>
                 </CardContent>
               </Card>
 
@@ -738,7 +739,7 @@ export function RequirementDetail({
                   </CardDescription>
                 </CardHeader>
                 <CardContent>
-                  <dl className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                  <FieldList className="grid grid-cols-1 md:grid-cols-2 gap-6">
                     <ViewEditSelect
                       label="Verification Method"
                       value={
@@ -756,7 +757,7 @@ export function RequirementDetail({
                     <VerificationStatusControl
                       requirement={currentRequirement}
                     />
-                  </dl>
+                  </FieldList>
                 </CardContent>
               </Card>
 
@@ -795,41 +796,43 @@ export function RequirementDetail({
                     </CollapsibleTrigger>
                   </CardHeader>
                   <CollapsibleContent>
-                    <CardContent className="space-y-3">
-                      <ViewEditStatic
-                        label="Created"
-                        value={
-                          currentRequirement.createdAt
-                            ? new Date(
-                                currentRequirement.createdAt,
-                              ).toLocaleDateString()
-                            : '-'
-                        }
-                      />
-                      <ViewEditStatic
-                        label="Last Modified"
-                        value={
-                          currentRequirement.modifiedAt
-                            ? new Date(
-                                currentRequirement.modifiedAt,
-                              ).toLocaleDateString()
-                            : '-'
-                        }
-                      />
-                      {!isCreateMode && (
-                        <>
-                          <ViewEditStatic
-                            label="Master ID"
-                            value={currentRequirement.masterId}
-                            mono
-                          />
-                          <ViewEditStatic
-                            label="Requirement ID"
-                            value={currentRequirement.id}
-                            mono
-                          />
-                        </>
-                      )}
+                    <CardContent>
+                      <FieldList className="space-y-3">
+                        <ViewEditStatic
+                          label="Created"
+                          value={
+                            currentRequirement.createdAt
+                              ? new Date(
+                                  currentRequirement.createdAt,
+                                ).toLocaleDateString()
+                              : '-'
+                          }
+                        />
+                        <ViewEditStatic
+                          label="Last Modified"
+                          value={
+                            currentRequirement.modifiedAt
+                              ? new Date(
+                                  currentRequirement.modifiedAt,
+                                ).toLocaleDateString()
+                              : '-'
+                          }
+                        />
+                        {!isCreateMode && (
+                          <>
+                            <ViewEditStatic
+                              label="Master ID"
+                              value={currentRequirement.masterId}
+                              mono
+                            />
+                            <ViewEditStatic
+                              label="Requirement ID"
+                              value={currentRequirement.id}
+                              mono
+                            />
+                          </>
+                        )}
+                      </FieldList>
                     </CardContent>
                   </CollapsibleContent>
                 </Card>
@@ -856,7 +859,7 @@ export function RequirementDetail({
           ) : (
             <Card>
               <CardContent className="py-12 text-center">
-                <p className="text-slate-500">
+                <p className="text-fg-muted">
                   Save the requirement first to manage relationships
                 </p>
               </CardContent>

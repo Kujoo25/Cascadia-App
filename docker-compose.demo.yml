@@ -57,7 +57,7 @@ name: cascadia-demo
 
 services:
   postgres:
-    image: docker.io/library/postgres:18-alpine@sha256:0115267ab5a509022df9319c77be365cef335adb71556c75f60f5360ee247e71
+    image: docker.io/library/postgres:18-alpine@sha256:8b91ad9fee480dd9c050dd82285299bd6922db2a7cf19afb00fdb936ec561ce5
     container_name: cascadia-demo-postgres
     restart: unless-stopped
     environment:
@@ -111,7 +111,7 @@ services:
     networks: [cascadia-demo]
 
   app:
-    image: ghcr.io/cascadia-plm/cascadia-app:latest@sha256:25e2ea3c5a1f575ade77645a981738f4dafb53857fc69ec760da1f09962eed87
+    image: ghcr.io/cascadia-plm/cascadia-app:latest@sha256:5402babb290a9ee07953b2616a6991d65acc1f17f1409340e27f7d7dcb03737b
     container_name: cascadia-demo-app
     restart: unless-stopped
     depends_on:
@@ -177,7 +177,7 @@ services:
       && npm run serve"
 
   jobs-worker:
-    image: ghcr.io/cascadia-plm/cascadia-jobs-worker:latest@sha256:21691e4b600283f84972f9ba76961171b0dab519868661b6f882ad35491bc3f2
+    image: ghcr.io/cascadia-plm/cascadia-jobs-worker:latest@sha256:35fe3edd05e246046e8aedfc75443ced0667869f3937b3448ed3f7845b134d57
     container_name: cascadia-demo-jobs-worker
     restart: unless-stopped
     depends_on:

@@ -7,8 +7,9 @@ import { Tags } from 'lucide-react'
 import type { Design } from '@cascadia/commons/types/design'
 import type { Program } from '@cascadia/commons/types/program'
 import { apiFetch } from '@/api/client'
-import { designFamiliesQuery } from '@/query'
+import { designFamiliesQuery, lifecycleListQuery } from '@/query'
 import { useErrorHandler } from '@/hooks/useErrorHandler'
+import { usePermission } from '@/hooks/usePermissions'
 import {
   Badge,
   Card,
@@ -18,6 +19,7 @@ import {
   Collapsible,
   CollapsibleContent,
   CollapsibleTrigger,
+  FieldList,
   LoadingSpinner,
 } from '@/components/ui'
 import {
@@ -62,6 +64,11 @@ export const DesignDetailsSection = forwardRef<
     programId: design.programId || '',
     parentDesignId: design.parentDesignId || '',
     plannedQuantity: design.plannedQuantity?.toString() || '',
+    ecoWorkflowDefinitionId: design.workflowPolicies?.ECO || '',
+    ecnWorkflowDefinitionId: design.workflowPolicies?.ECN || '',
+    mcoWorkflowDefinitionId: design.workflowPolicies?.MCO || '',
+    deviationWorkflowDefinitionId: design.workflowPolicies?.Deviation || '',
+    xcoWorkflowDefinitionId: design.workflowPolicies?.XCO || '',
   })
   const [attributes, setAttributes] = useState<Record<string, unknown>>(
     design.attributes || {},
@@ -79,6 +86,11 @@ export const DesignDetailsSection = forwardRef<
         programId: design.programId || '',
         parentDesignId: design.parentDesignId || '',
         plannedQuantity: design.plannedQuantity?.toString() || '',
+        ecoWorkflowDefinitionId: design.workflowPolicies?.ECO || '',
+        ecnWorkflowDefinitionId: design.workflowPolicies?.ECN || '',
+        mcoWorkflowDefinitionId: design.workflowPolicies?.MCO || '',
+        deviationWorkflowDefinitionId: design.workflowPolicies?.Deviation || '',
+        xcoWorkflowDefinitionId: design.workflowPolicies?.XCO || '',
       })
       setAttributes(design.attributes || {})
     }
@@ -91,6 +103,18 @@ export const DesignDetailsSection = forwardRef<
     enabled: isEditing,
   })
   const families = allFamilies.filter((f) => f.id !== design.id)
+
+  const { data: workflows = [] } = useQuery(lifecycleListQuery())
+  const drivingWorkflows = workflows
+    .filter((workflow) => workflow.lifecycleType === 'Driving')
+    .sort((left, right) => left.name.localeCompare(right.name))
+  const workflowOptions = [
+    { value: 'default', label: 'Use default' },
+    ...drivingWorkflows.map((workflow) => ({
+      value: workflow.id,
+      label: workflow.name,
+    })),
+  ]
 
   // Expose save to parent via ref
   useImperativeHandle(
@@ -114,6 +138,13 @@ export const DesignDetailsSection = forwardRef<
               plannedQuantity: editValues.plannedQuantity
                 ? parseInt(editValues.plannedQuantity, 10)
                 : null,
+              workflowPolicies: workflowFields.reduce<
+                Record<string, string | null>
+              >((policies, workflowField) => {
+                policies[workflowField.changeType] =
+                  editValues[workflowField.key] || null
+                return policies
+              }, {}),
               attributes,
             }),
           })
@@ -140,6 +171,39 @@ export const DesignDetailsSection = forwardRef<
   // Don't show parent family selector for family or library types
   const showParentSelector =
     design.designType !== 'Family' && design.designType !== 'Library'
+  // Workflow configuration, offered only to a workflow manager (the server
+  // enforces the same permission; this keeps the form from offering a change
+  // that would be refused).
+  const { allowed: canManageWorkflows } = usePermission('lifecycles', 'manage')
+  const showWorkflowSelectors =
+    design.designType !== 'Family' && canManageWorkflows
+  const workflowFields = [
+    {
+      key: 'ecoWorkflowDefinitionId',
+      changeType: 'ECO',
+      label: 'ECO workflow',
+    },
+    {
+      key: 'ecnWorkflowDefinitionId',
+      changeType: 'ECN',
+      label: 'ECN workflow',
+    },
+    {
+      key: 'mcoWorkflowDefinitionId',
+      changeType: 'MCO',
+      label: 'MCO workflow',
+    },
+    {
+      key: 'deviationWorkflowDefinitionId',
+      changeType: 'Deviation',
+      label: 'Deviation workflow',
+    },
+    {
+      key: 'xcoWorkflowDefinitionId',
+      changeType: 'XCO',
+      label: 'XCO workflow',
+    },
+  ] as const
 
   const attributeCount = Object.keys(design.attributes || {}).length
 
@@ -165,13 +229,19 @@ export const DesignDetailsSection = forwardRef<
     ...familyEntries,
   ]
 
+  // While reading, a design with no workflow of its own gets one line rather
+  // than a box of five "Use default" fields.
+  const hasWorkflowOverride = workflowFields.some((field) =>
+    Boolean(design.workflowPolicies?.[field.changeType]),
+  )
+
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-      {/* Main Content - Left 2 columns */}
-      <div className="lg:col-span-2">
+    <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_20rem]">
+      {/* Main content */}
+      <div className="min-w-0">
         <Card>
-          <CardContent className="pt-6">
-            <dl className="grid grid-cols-1 md:grid-cols-2 gap-6">
+          <CardContent className="pt-4">
+            <FieldList className="grid grid-cols-1 md:grid-cols-2 gap-4">
               {/* Description */}
               <ViewEditTextarea
                 label="Description"
@@ -216,33 +286,80 @@ export const DesignDetailsSection = forwardRef<
 
               {/* Parent Family (only for design type) */}
               {showParentSelector && (
-                <div className="relative">
-                  <ViewEditSelect
-                    label="Parent Family"
-                    value={
-                      isEditing
-                        ? editValues.parentDesignId || 'none'
-                        : design.parentDesignId || ''
-                    }
-                    onChange={(v) => updateField('parentDesignId', v)}
-                    isEditing={isEditing}
-                    options={familyOptions}
-                    emptyText="No family"
-                  />
-                  {isEditing && loadingFamilies && (
-                    <div className="absolute right-2 top-8">
+                <ViewEditSelect
+                  label="Parent Family"
+                  value={
+                    isEditing
+                      ? editValues.parentDesignId || 'none'
+                      : design.parentDesignId || ''
+                  }
+                  onChange={(v) => updateField('parentDesignId', v)}
+                  isEditing={isEditing}
+                  options={familyOptions}
+                  emptyText="No family"
+                  adornment={
+                    isEditing && loadingFamilies ? (
                       <LoadingSpinner size="sm" />
-                    </div>
-                  )}
+                    ) : undefined
+                  }
+                />
+              )}
+
+              {showWorkflowSelectors && !isEditing && !hasWorkflowOverride && (
+                <div className="md:col-span-2 text-sm">
+                  <dt className="text-fg-muted">Change Order Workflows</dt>
+                  <dd className="text-fg">
+                    Every change type uses its default workflow.
+                  </dd>
                 </div>
               )}
-            </dl>
+
+              {showWorkflowSelectors && (isEditing || hasWorkflowOverride) && (
+                <div className="md:col-span-2 rounded-md border border-border p-3">
+                  <dt className="text-sm font-semibold text-fg">
+                    Change Order Workflows
+                  </dt>
+                  <dd className="space-y-3">
+                    <p className="text-xs text-fg-muted">
+                      The workflow chosen here applies to new change orders for
+                      this design. Change orders that already contain its parts
+                      keep the workflow they started with. Leave a type on
+                      Default to use the Change Order type setting.
+                    </p>
+                    <FieldList className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                      {workflowFields.map((workflowField) => (
+                        <ViewEditSelect
+                          key={workflowField.key}
+                          label={workflowField.label}
+                          value={
+                            (isEditing
+                              ? editValues[workflowField.key]
+                              : design.workflowPolicies?.[
+                                  workflowField.changeType
+                                ]) || 'default'
+                          }
+                          onChange={(value) =>
+                            updateField(
+                              workflowField.key,
+                              value === 'default' ? '' : value,
+                            )
+                          }
+                          isEditing={isEditing}
+                          options={workflowOptions}
+                          emptyText="Use default"
+                        />
+                      ))}
+                    </FieldList>
+                  </dd>
+                </div>
+              )}
+            </FieldList>
           </CardContent>
         </Card>
       </div>
 
       {/* Sidebar - Right column */}
-      <div className="space-y-6">
+      <div className="space-y-4">
         {isEditing ? (
           /* Edit mode: AttributesEditor has its own collapsible header;
              wrap in Card and suppress its inner border to match view-mode styling */
@@ -260,10 +377,8 @@ export const DesignDetailsSection = forwardRef<
               <CardHeader className="pb-3">
                 <CollapsibleTrigger className="hover:opacity-70">
                   <div className="flex items-center gap-2">
-                    <Tags className="h-4 w-4 text-slate-400" />
-                    <CardTitle className="text-base">
-                      Custom Attributes
-                    </CardTitle>
+                    <Tags className="h-4 w-4 text-fg-subtle" />
+                    <CardTitle>Custom Attributes</CardTitle>
                     {attributeCount > 0 && (
                       <Badge variant="secondary">{attributeCount}</Badge>
                     )}
@@ -273,22 +388,23 @@ export const DesignDetailsSection = forwardRef<
               <CollapsibleContent>
                 <CardContent className="pt-0">
                   {attributeCount > 0 ? (
-                    <dl className="space-y-3">
+                    <FieldList className="divide-y divide-border">
                       {Object.entries(design.attributes || {}).map(
                         ([key, value]) => (
-                          <div key={key} className="space-y-1">
-                            <dt className="text-sm font-medium text-slate-500 dark:text-slate-400">
-                              {key}
-                            </dt>
-                            <dd className="text-slate-900 dark:text-white bg-slate-100 dark:bg-slate-900 px-3 py-1.5 rounded-md">
+                          <div
+                            key={key}
+                            className="grid grid-cols-[6.5rem_minmax(0,1fr)] gap-2 py-1.5 text-sm"
+                          >
+                            <dt className="text-fg-muted">{key}</dt>
+                            <dd className="min-w-0 break-words text-fg">
                               {formatAttributeValue(value) || '-'}
                             </dd>
                           </div>
                         ),
                       )}
-                    </dl>
+                    </FieldList>
                   ) : (
-                    <p className="text-sm text-slate-500 dark:text-slate-400">
+                    <p className="text-sm text-fg-muted">
                       No custom attributes defined.
                     </p>
                   )}

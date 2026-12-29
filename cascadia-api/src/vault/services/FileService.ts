@@ -23,6 +23,8 @@ import {
   findUndeclared,
   optionApplicabilitySchema,
 } from '@cascadia/commons/types/variants'
+import { currentVersionOf } from '@cascadia/commons/vault/file-provenance'
+import { BRANCH_TYPES } from '@cascadia/commons/versioning/branch-types'
 import { db } from '../../db'
 import {
   FILE_CHECKED_IN,
@@ -32,6 +34,7 @@ import {
   publishDomainEvent,
 } from '../../events'
 import {
+  branchItems,
   branches,
   designs,
   items,
@@ -59,6 +62,8 @@ import {
 import { CommitService } from '../../services/CommitService'
 import { BranchService } from '../../services/BranchService'
 import { ItemService } from '../../items/services/ItemService'
+import { copyFileStructuresForRows } from './file-structure-copy'
+import { fileKey, fileMergeActions, planFileMerge } from './file-merge'
 import type {
   CategorySource,
   FileCategory,
@@ -66,6 +71,7 @@ import type {
 import type { SQL } from 'drizzle-orm'
 import type { TransactionClient } from '../../db'
 import type { FileUploadMetadata, VaultStorage } from '../storage'
+import type { FileChange, FileMergeSide, VaultFileRow } from './file-merge'
 import type { AccessScope } from '@/db/filters'
 import type {
   FileRecord,
@@ -116,6 +122,16 @@ export interface UploadFileOptions {
   isItemThumbnail?: boolean
   /** Null/omitted means common to every execution of the owning Part. */
   applicability?: OptionApplicability | null
+  /**
+   * The file this upload was derived from, when the uploader knows.
+   *
+   * A converter records this when it writes a GLB; an upload lets a connector
+   * record it for a file it exported without a converter in the middle (a STEP
+   * exported from the native DWG, say), so the provenance chain reaches the
+   * source instead of starting at the export. The source's version is recorded
+   * with it. See `resolveDerivativeSource` for which files it may name.
+   */
+  derivativeSourceFileId?: string
 }
 
 export interface CheckoutInfo {
@@ -336,6 +352,7 @@ export class FileService {
       allowDuplicates = true, // Opt-in: set false to reject files with duplicate SHA-256 hashes per item
       isItemThumbnail = false,
       applicability = null,
+      derivativeSourceFileId,
     } = options
 
     // Validate file size
@@ -374,6 +391,16 @@ export class FileService {
     if (!item) {
       throw new NotFoundError('Item', itemId)
     }
+
+    // Provenance the uploader supplied. Read before the bytes are stored, so a
+    // bad source fails the request instead of leaving an unlinked row behind.
+    const derivativeSource = derivativeSourceFileId
+      ? await this.resolveDerivativeSource({
+          sourceFileId: derivativeSourceFileId,
+          itemId,
+          branchId: branchId ?? null,
+        })
+      : null
 
     // The submitted name, unless this deployment names native CAD files
     // after their item (VAULT_NATIVE_CAD_NAMING=itemNumber).
@@ -539,6 +566,9 @@ export class FileService {
                 fileCategory,
                 isPrimaryModel,
                 isItemThumbnail,
+                derivativeSourceFileId: derivativeSource?.id ?? null,
+                derivativeSourceFileVersion:
+                  derivativeSource?.fileVersion ?? null,
               })
               .returning(),
           ),
@@ -560,6 +590,8 @@ export class FileService {
         mimeType: metadata.mimeType,
         isItemThumbnail,
         applicability: normalizedApplicability,
+        derivativeSourceFileId: derivativeSource?.id ?? null,
+        derivativeSourceFileVersion: derivativeSource?.fileVersion ?? null,
       },
     })
 
@@ -714,7 +746,7 @@ export class FileService {
     const stream = await storage.createReadStream(file.storagePath)
 
     // Log the access
-    await this.logAction({
+    await this.logStreamedAction(stream, {
       fileId,
       action: access,
       performedBy: userId,
@@ -1190,18 +1222,221 @@ export class FileService {
   /**
    * Promote files from a branch to main (set branchId to null)
    * Called when an ECO is released/merged to make branch files visible everywhere
+   *
+   * A file uploaded on the branch under the name of one the item already had
+   * replaces it: the older file becomes history and the new one takes over its
+   * primary-model and thumbnail designations. Every other file is released as
+   * it stands. See `findBranchReplacements` for what counts as which.
    */
   static async promoteFilesToMain(
     branchId: string,
     tx?: TransactionClient,
   ): Promise<number> {
-    const result = await (tx ?? db)
+    const client = tx ?? db
+    const replacements = await this.findBranchReplacements(branchId, client)
+
+    const replacedIds = replacements.flatMap((r) => r.replacedIds)
+    if (replacedIds.length > 0) {
+      await client
+        .update(vaultFiles)
+        .set({
+          isLatestVersion: false,
+          isPrimaryModel: false,
+          isItemThumbnail: false,
+          isCheckedOut: false,
+          checkedOutBy: null,
+          checkedOutAt: null,
+        })
+        .where(inArray(vaultFiles.id, replacedIds))
+    }
+
+    const result = await client
       .update(vaultFiles)
       .set({ branchId: null })
       .where(eq(vaultFiles.branchId, branchId))
       .returning({ id: vaultFiles.id })
 
+    // After the demote, never before: `uq_vault_files_item_thumbnail` allows an
+    // item one designated thumbnail at a time.
+    for (const { fileId, isPrimaryModel, isItemThumbnail } of replacements) {
+      if (!isPrimaryModel && !isItemThumbnail) continue
+      await client
+        .update(vaultFiles)
+        .set({
+          ...(isPrimaryModel ? { isPrimaryModel } : {}),
+          ...(isItemThumbnail ? { isItemThumbnail } : {}),
+        })
+        .where(eq(vaultFiles.id, fileId))
+    }
+
     return result.length
+  }
+
+  /**
+   * The files uploaded on a branch that replace one their item already had,
+   * with the files each replaces and the designations it takes over.
+   *
+   * **An upload is told from a copy by its bytes' path, not by its date.** The
+   * first save on a branch mints a new item row and copies the item's files
+   * onto it, so most rows on a branch were never uploaded there. A copy shares
+   * its `storagePath` with the row it came from, and every upload writes a
+   * fresh one. `uploadedAt` cannot answer this: a copy keeps the original's,
+   * which is later than the branch for a file that reached main after the
+   * change order was opened.
+   *
+   * **A check-in alone replaces nothing here.** It already demoted the version
+   * it was checked in over, and an item may hold two separate files of one
+   * name, so a second one is not its predecessor. Only a file that started as
+   * an upload on the branch (its first version is there) takes a name over.
+   *
+   * **Only the row the branch releases is considered.** A file uploaded before
+   * the item was first saved sits on main's own row. Once a save has minted a
+   * working copy, that row is the prior revision, and its files stay its own.
+   *
+   * Generated previews are left out: the converter names every one of them
+   * `thumbnail.png`, so a shared name says nothing about what they show.
+   */
+  private static async findBranchReplacements(
+    branchId: string,
+    client: TransactionClient | typeof db,
+  ): Promise<
+    Array<{
+      fileId: string
+      replacedIds: Array<string>
+      isPrimaryModel: boolean
+      isItemThumbnail: boolean
+    }>
+  > {
+    const columns = {
+      id: vaultFiles.id,
+      itemId: vaultFiles.itemId,
+      masterId: items.masterId,
+      originalFileName: vaultFiles.originalFileName,
+      applicability: vaultFiles.applicability,
+      storagePath: vaultFiles.storagePath,
+      fileVersion: vaultFiles.fileVersion,
+      isLatestVersion: vaultFiles.isLatestVersion,
+      uploadedAt: vaultFiles.uploadedAt,
+      isPrimaryModel: vaultFiles.isPrimaryModel,
+      isItemThumbnail: vaultFiles.isItemThumbnail,
+    }
+    const replaceable = and(
+      isNull(vaultFiles.deletedAt),
+      or(
+        isNull(vaultFiles.fileCategory),
+        ne(vaultFiles.fileCategory, THUMBNAIL_FILE_CATEGORY),
+      ),
+    )
+
+    const branchFiles = await client
+      .select({ ...columns, releasedItemId: branchItems.currentItemId })
+      .from(vaultFiles)
+      .innerJoin(items, eq(items.id, vaultFiles.itemId))
+      .leftJoin(
+        branchItems,
+        and(
+          eq(branchItems.branchId, branchId),
+          eq(branchItems.itemMasterId, items.masterId),
+        ),
+      )
+      .where(and(eq(vaultFiles.branchId, branchId), replaceable))
+    if (branchFiles.length === 0) return []
+
+    // Reached through the items' own versions rather than by path alone: the
+    // release runs SERIALIZABLE, and a scan of every file in the vault would
+    // make it conflict with any upload anywhere.
+    const copiedPaths = new Set(
+      (
+        await client
+          .select({ storagePath: vaultFiles.storagePath })
+          .from(vaultFiles)
+          .innerJoin(items, eq(items.id, vaultFiles.itemId))
+          .where(
+            and(
+              inArray(items.masterId, [
+                ...new Set(branchFiles.map((file) => file.masterId)),
+              ]),
+              sql`${vaultFiles.branchId} IS DISTINCT FROM ${branchId}`,
+            ),
+          )
+      ).map((row) => row.storagePath),
+    )
+    const uploads = branchFiles.filter(
+      (file) => !copiedPaths.has(file.storagePath),
+    )
+    if (uploads.length === 0) return []
+
+    const nameOf = (file: {
+      originalFileName: string
+      applicability: OptionApplicability | null
+    }) => fileKey(file.originalFileName, file.applicability)
+
+    // By master, not by item row: a rebase or a first save carries only an
+    // upload's latest version onto the new row and leaves its first behind.
+    const startedOnBranch = new Set(
+      uploads
+        .filter((file) => file.fileVersion === 1)
+        .map((file) => `${file.masterId}\u0000${nameOf(file)}`),
+    )
+
+    const newestUploads = new Map<string, (typeof uploads)[number]>()
+    for (const file of uploads) {
+      if (!file.isLatestVersion) continue
+      if (file.releasedItemId && file.releasedItemId !== file.itemId) continue
+      if (!startedOnBranch.has(`${file.masterId}\u0000${nameOf(file)}`)) {
+        continue
+      }
+      const key = `${file.itemId}\u0000${nameOf(file)}`
+      const newest = newestUploads.get(key)
+      if (!newest || file.uploadedAt > newest.uploadedAt) {
+        newestUploads.set(key, file)
+      }
+    }
+    if (newestUploads.size === 0) return []
+
+    // An item not yet saved on the branch is still main's row, so what an
+    // upload replaces there is main's own file: one on no branch, or one
+    // uploaded in the main branch's context.
+    const mainFiles = await client
+      .select(columns)
+      .from(vaultFiles)
+      .innerJoin(items, eq(items.id, vaultFiles.itemId))
+      .where(
+        and(
+          inArray(vaultFiles.itemId, [
+            ...new Set([...newestUploads.values()].map((file) => file.itemId)),
+          ]),
+          or(
+            isNull(vaultFiles.branchId),
+            inArray(
+              vaultFiles.branchId,
+              client
+                .select({ id: designs.defaultBranchId })
+                .from(branches)
+                .innerJoin(designs, eq(designs.id, branches.designId))
+                .where(eq(branches.id, branchId)),
+            ),
+          ),
+          replaceable,
+        ),
+      )
+
+    const replaced = new Map<string, Array<(typeof mainFiles)[number]>>()
+    for (const file of [...branchFiles, ...mainFiles]) {
+      const key = `${file.itemId}\u0000${nameOf(file)}`
+      const upload = newestUploads.get(key)
+      if (!upload || !file.isLatestVersion || file.id === upload.id) continue
+      // Something that arrived after the upload is not what it replaced.
+      if (file.uploadedAt > upload.uploadedAt) continue
+      replaced.set(key, [...(replaced.get(key) ?? []), file])
+    }
+
+    return [...replaced].map(([key, files]) => ({
+      fileId: newestUploads.get(key)!.id,
+      replacedIds: files.map((file) => file.id),
+      isPrimaryModel: files.some((file) => file.isPrimaryModel === true),
+      isItemThumbnail: files.some((file) => file.isItemThumbnail),
+    }))
   }
 
   /**
@@ -1223,22 +1458,49 @@ export class FileService {
    * Only the latest non-deleted version of each file comes across. Superseded
    * file versions stay with the row they happened on; the new item version
    * starts from the file as it stands, not its editing history.
+   *
+   * And only files the new version may have. Until an item is first saved on
+   * a branch, that branch works on main's own row, so an unreleased upload
+   * from any open change order or workspace can be on the source row, told
+   * apart only by its `branchId`. Copied, it would become the new version's
+   * file and be released with it. `visibleOn` is required so that every
+   * caller says whose files it means.
    */
   static async copyFilesToItem(args: {
     sourceItemId: string
     targetItemId: string
+    /**
+     * The branch the source row is read from: its own files and main's come
+     * across, and those of any other branch stay behind. A null `branchId`
+     * takes main's alone. 'every-branch' is only for a row that a single
+     * branch has ever worked on.
+     */
+    visibleOn: { branchId: string | null } | 'every-branch'
     /** Where the copies are visible; null means everywhere (i.e. released). */
     branchId?: string | null
+    /**
+     * Copy these files and their previews alone, onto a version that has
+     * files already. Its primary model and thumbnail are then decided by the
+     * caller, so the copies come without those marks.
+     */
+    only?: ReadonlySet<string>
     tx?: TransactionClient
   }): Promise<number> {
-    const { sourceItemId, targetItemId, branchId = null, tx } = args
+    const {
+      sourceItemId,
+      targetItemId,
+      visibleOn,
+      branchId = null,
+      only,
+      tx,
+    } = args
 
     // Promotion in place - the files already hang off the target.
     if (sourceItemId === targetItemId) return 0
 
     const client = tx ?? db
 
-    const sourceFiles = await client
+    const currentFiles = await client
       .select()
       .from(vaultFiles)
       .where(
@@ -1248,6 +1510,22 @@ export class FileService {
           isNull(vaultFiles.deletedAt),
         ),
       )
+    const visibleFiles =
+      visibleOn === 'every-branch'
+        ? currentFiles
+        : await this.filesVisibleOn(currentFiles, visibleOn.branchId, client)
+    const previews = new Set(
+      visibleFiles.flatMap((file) =>
+        only?.has(file.id) && file.thumbnailFileId
+          ? [file.thumbnailFileId]
+          : [],
+      ),
+    )
+    const sourceFiles = only
+      ? visibleFiles.filter(
+          (file) => only.has(file.id) || previews.has(file.id),
+        )
+      : visibleFiles
 
     if (sourceFiles.length === 0) return 0
 
@@ -1256,6 +1534,30 @@ export class FileService {
     const newIds = new Map<string, string>()
     for (const file of sourceFiles) {
       newIds.set(file.id, crypto.randomUUID())
+    }
+
+    // A link names one version, and only current versions are copied. One to an
+    // older version goes to the copy of that file's current version instead,
+    // which is the only row of it the target has. `derivativeSourceFileVersion`
+    // still says which version it really was.
+    const olderSourceIds = sourceFiles
+      .map((file) => file.derivativeSourceFileId)
+      .filter((id): id is string => id !== null && !newIds.has(id))
+    const copyOfSource = new Map(newIds)
+    if (olderSourceIds.length > 0) {
+      const olderSources = await client
+        .select()
+        .from(vaultFiles)
+        .where(
+          and(
+            inArray(vaultFiles.id, olderSourceIds),
+            eq(vaultFiles.itemId, sourceItemId),
+          ),
+        )
+      for (const older of olderSources) {
+        const current = currentVersionOf(sourceFiles, older)
+        if (current) copyOfSource.set(older.id, newIds.get(current.id)!)
+      }
     }
 
     await client.insert(vaultFiles).values(
@@ -1282,16 +1584,382 @@ export class FileService {
         applicability: file.applicability,
         fileCategory: file.fileCategory,
         categorySource: file.categorySource,
-        isPrimaryModel: file.isPrimaryModel,
-        isItemThumbnail: file.isItemThumbnail,
+        isPrimaryModel: only ? false : file.isPrimaryModel,
+        isItemThumbnail: only ? false : file.isItemThumbnail,
         cadMetadata: file.cadMetadata,
         thumbnailFileId: file.thumbnailFileId
           ? (newIds.get(file.thumbnailFileId) ?? null)
           : null,
+        // Provenance follows the copy: a derivative checked out onto a branch
+        // must point at the branch's copy of its source, not back at the old
+        // item version's row. A source that is not part of this copy set keeps
+        // its recorded id, so the chain still reaches a row that exists.
+        derivativeSourceFileId: file.derivativeSourceFileId
+          ? (copyOfSource.get(file.derivativeSourceFileId) ??
+            file.derivativeSourceFileId)
+          : null,
+        derivativeSourceFileVersion: file.derivativeSourceFileVersion,
+        derivativeConverter: file.derivativeConverter,
+        derivativeConverterVersion: file.derivativeConverterVersion,
       })),
     )
 
+    // A CAD structure snapshot belongs to the file version it describes, so a
+    // copied file row carries its snapshot too — otherwise the snapshot would
+    // disappear on the first save on a change order or on a part revision.
+    // References inside the snapshot follow the copy set the same way source
+    // links do above.
+    await copyFileStructuresForRows({
+      pairs: sourceFiles.map((file) => ({
+        sourceFileId: file.id,
+        targetFileId: newIds.get(file.id)!,
+      })),
+      oldToNew: copyOfSource,
+      tx: client,
+    })
+
     return sourceFiles.length
+  }
+
+  /**
+   * The files of one item row that a reader of the given branch may see: those
+   * on no branch, on a main branch, or on that branch itself.
+   *
+   * A generated preview goes with the file it depicts, whatever its own tag.
+   * Converting main's model from a change order tags the preview with that
+   * change order but links it from main's file, which would otherwise lose it.
+   */
+  private static async filesVisibleOn(
+    files: Array<typeof vaultFiles.$inferSelect>,
+    branchId: string | null,
+    client: TransactionClient | typeof db,
+  ): Promise<Array<typeof vaultFiles.$inferSelect>> {
+    const otherBranchIds = [
+      ...new Set(
+        files
+          .map((file) => file.branchId)
+          .filter((id): id is string => id !== null && id !== branchId),
+      ),
+    ]
+    if (otherBranchIds.length === 0) return files
+
+    const mainBranchIds = new Set(
+      (
+        await client
+          .select({ id: branches.id })
+          .from(branches)
+          .where(
+            and(
+              inArray(branches.id, otherBranchIds),
+              eq(branches.branchType, 'main'),
+            ),
+          )
+      ).map((row) => row.id),
+    )
+    const visible = files.filter(
+      (file) =>
+        file.branchId === null ||
+        file.branchId === branchId ||
+        mainBranchIds.has(file.branchId),
+    )
+    const kept = new Set(
+      visible.flatMap((file) =>
+        file.thumbnailFileId ? [file.id, file.thumbnailFileId] : [file.id],
+      ),
+    )
+    return files.filter((file) => kept.has(file.id))
+  }
+
+  /**
+   * What a branch's working copy has to take in because main released other
+   * files meanwhile; empty when there is nothing. Conflict detection and the
+   * release ask, `mergeFilesFromMain` acts.
+   */
+  static async planMergeFromMain(args: {
+    baseItemId: string | null
+    /** The branch's version: its working copy, or still main's own row. */
+    ourItemId: string
+    theirItemId: string
+    branchId: string
+    tx?: TransactionClient
+  }): Promise<Array<FileChange>> {
+    return planFileMerge(await this.filesToMerge(args))
+  }
+
+  /**
+   * Bring the files main released onto a branch's working copy, as a rebase
+   * brings the fields.
+   *
+   * A file only one side changed is settled by that change, deletions included.
+   * One that both changed needs a side, and without it nothing is written: the
+   * callers put the question before they open their transaction, so reaching
+   * here without an answer means main moved in between.
+   *
+   * `targetItemId` is the row to write. It differs from `ourItemId` when the
+   * rebase has just minted the working copy from main's old row.
+   */
+  static async mergeFilesFromMain(args: {
+    baseItemId: string | null
+    ourItemId: string
+    theirItemId: string
+    targetItemId: string
+    branchId: string
+    userId: string
+    sideOf: (change: FileChange) => FileMergeSide | null
+    tx: TransactionClient
+  }): Promise<void> {
+    const { theirItemId, targetItemId, branchId, userId, sideOf, tx } = args
+    const versions = await this.filesToMerge(args)
+    const changes = planFileMerge(versions)
+
+    const unanswered = changes.find(
+      (change) => change.conflict && !sideOf(change),
+    )
+    if (unanswered) {
+      throw new ConflictError(
+        `${unanswered.display.fieldName} was changed on main and on the branch; choose which one to keep`,
+        { operation: 'FileService.mergeFilesFromMain' },
+      )
+    }
+    const { take, keepAsHistory, demote, remove } = fileMergeActions(
+      changes,
+      sideOf,
+    )
+
+    // Rows are found by path, because the target's are not always `ours`.
+    const currentAt = (files: Array<VaultFileRow>) =>
+      and(
+        eq(vaultFiles.itemId, targetItemId),
+        inArray(
+          vaultFiles.storagePath,
+          files.map((file) => file.storagePath),
+        ),
+        eq(vaultFiles.isLatestVersion, true),
+        isNull(vaultFiles.deletedAt),
+      )
+
+    const dropped = [...demote, ...remove]
+    if (dropped.length > 0) {
+      const locked = (
+        await tx
+          .select({ name: vaultFiles.originalFileName })
+          .from(vaultFiles)
+          .where(and(currentAt(dropped), eq(vaultFiles.isCheckedOut, true)))
+          .limit(1)
+      ).at(0)
+      if (locked) {
+        throw new ResourceLockedError(
+          locked.name,
+          'checked out for editing, and main has changed it; check it in or cancel the checkout first',
+          { operation: 'FileService.mergeFilesFromMain' },
+        )
+      }
+    }
+    if (demote.length > 0) {
+      await tx
+        .update(vaultFiles)
+        .set({ isLatestVersion: false, isItemThumbnail: false })
+        .where(currentAt(demote))
+    }
+    if (remove.length > 0) {
+      await tx
+        .update(vaultFiles)
+        .set({
+          deletedAt: new Date(),
+          deletedBy: userId,
+          isItemThumbnail: false,
+        })
+        .where(currentAt(remove))
+    }
+
+    const copy = (files: Array<VaultFileRow>) =>
+      this.copyFilesToItem({
+        sourceItemId: theirItemId,
+        targetItemId,
+        visibleOn: { branchId: null },
+        branchId,
+        only: new Set(files.map((file) => file.id)),
+        tx,
+      })
+    if (keepAsHistory.length > 0) {
+      await copy(keepAsHistory)
+      await tx
+        .update(vaultFiles)
+        .set({ isLatestVersion: false })
+        .where(currentAt(keepAsHistory))
+    }
+    if (take.length > 0) await copy(take)
+
+    await this.relinkDerivatives(theirItemId, targetItemId, tx)
+    await this.mergeDesignations({ ...versions, targetItemId, tx })
+  }
+
+  /**
+   * Point the source links that name a file of one item version at the other's
+   * own row for it.
+   *
+   * A file taken over alone arrives naming its source on main's version,
+   * because the source was not copied with it: the branch had it already. The
+   * same content is the same file. Failing that, when both sides uploaded the
+   * source, it is the one of that name. A link to another item's file, as a
+   * converter writes when it splits an assembly, is right as it is.
+   */
+  private static async relinkDerivatives(
+    fromItemId: string,
+    itemId: string,
+    tx: TransactionClient,
+  ): Promise<void> {
+    const files = await tx
+      .select()
+      .from(vaultFiles)
+      .where(eq(vaultFiles.itemId, itemId))
+    const own = new Set(files.map((file) => file.id))
+    const strays = files.flatMap((file) =>
+      file.derivativeSourceFileId && !own.has(file.derivativeSourceFileId)
+        ? [{ id: file.id, sourceId: file.derivativeSourceFileId }]
+        : [],
+    )
+    if (strays.length === 0) return
+
+    const sources = await tx
+      .select()
+      .from(vaultFiles)
+      .where(
+        and(
+          eq(vaultFiles.itemId, fromItemId),
+          inArray(
+            vaultFiles.id,
+            strays.map((stray) => stray.sourceId),
+          ),
+        ),
+      )
+    const present = files.filter((file) => file.deletedAt === null)
+    for (const { id, sourceId } of strays) {
+      const source = sources.find((file) => file.id === sourceId)
+      if (!source) continue
+      const ownSource =
+        files.find((file) => file.storagePath === source.storagePath) ??
+        currentVersionOf(present, { ...source, itemId, isLatestVersion: false })
+      if (!ownSource) continue
+      await tx
+        .update(vaultFiles)
+        .set({ derivativeSourceFileId: ownSource.id })
+        .where(eq(vaultFiles.id, id))
+    }
+  }
+
+  /**
+   * The primary model and the item thumbnail after a merge: main's choice if
+   * the branch made none of its own, or if the file it chose is gone.
+   *
+   * A choice is a path, like the files themselves. A dead row counts, because
+   * a check-in leaves the primary mark on the version it replaced.
+   */
+  private static async mergeDesignations(args: {
+    base: Array<VaultFileRow>
+    ours: Array<VaultFileRow>
+    theirs: Array<VaultFileRow>
+    targetItemId: string
+    tx: TransactionClient
+  }): Promise<void> {
+    const { base, ours, theirs, targetItemId, tx } = args
+    const merged = await tx
+      .select()
+      .from(vaultFiles)
+      .where(
+        and(
+          eq(vaultFiles.itemId, targetItemId),
+          eq(vaultFiles.isLatestVersion, true),
+          isNull(vaultFiles.deletedAt),
+        ),
+      )
+
+    for (const flag of ['isPrimaryModel', 'isItemThumbnail'] as const) {
+      const scopes = new Map(
+        [...theirs, ...base]
+          .filter((file) => file[flag])
+          .map((file) => [JSON.stringify(file.applicability), file]),
+      )
+      for (const [scope, { applicability }] of scopes) {
+        const chosenIn = (files: Array<VaultFileRow>) =>
+          files
+            .filter(
+              (file) =>
+                file[flag] && JSON.stringify(file.applicability) === scope,
+            )
+            .map((file) => file.storagePath)
+            .sort()
+        const branchChose =
+          chosenIn(ours).join('\n') !== chosenIn(base).join('\n')
+        if (branchChose && chosenIn(merged).length > 0) continue
+
+        // Nothing to take over when main's choice is a file the branch did not
+        // take. No choice at all is one: the thumbnail was cleared.
+        const theirChoice = chosenIn(theirs)
+        const target = merged.find(
+          (file) =>
+            theirChoice.includes(file.storagePath) &&
+            JSON.stringify(file.applicability) === scope,
+        )
+        if (target?.[flag] || (!target && theirChoice.length > 0)) continue
+        await tx
+          .update(vaultFiles)
+          .set({ [flag]: false })
+          .where(
+            and(
+              eq(vaultFiles.itemId, targetItemId),
+              eq(vaultFiles[flag], true),
+              applicability
+                ? eq(vaultFiles.applicability, applicability)
+                : isNull(vaultFiles.applicability),
+            ),
+          )
+        if (!target) continue
+        await tx
+          .update(vaultFiles)
+          .set({ [flag]: true })
+          .where(eq(vaultFiles.id, target.id))
+      }
+    }
+  }
+
+  /**
+   * The rows of the three versions a merge compares, dead ones included, each
+   * as its own reader sees it. Nothing without a base: there is no telling who
+   * changed what.
+   */
+  private static async filesToMerge(args: {
+    baseItemId: string | null
+    ourItemId: string
+    theirItemId: string
+    branchId: string
+    tx?: TransactionClient
+  }): Promise<{
+    base: Array<VaultFileRow>
+    ours: Array<VaultFileRow>
+    theirs: Array<VaultFileRow>
+    shared: boolean
+  }> {
+    const { baseItemId, ourItemId, theirItemId, branchId, tx } = args
+    const shared = ourItemId === baseItemId
+    if (!baseItemId) return { base: [], ours: [], theirs: [], shared }
+    const client = tx ?? db
+    const rows = await client
+      .select()
+      .from(vaultFiles)
+      .where(inArray(vaultFiles.itemId, [baseItemId, ourItemId, theirItemId]))
+    const seenFrom = (itemId: string, reader: string | null) =>
+      this.filesVisibleOn(
+        rows.filter((file) => file.itemId === itemId),
+        reader,
+        client,
+      )
+    return {
+      base: await seenFrom(baseItemId, null),
+      ours: await seenFrom(ourItemId, branchId),
+      theirs: await seenFrom(theirItemId, null),
+      shared,
+    }
   }
 
   /**
@@ -1707,13 +2375,84 @@ export class FileService {
   }
 
   /**
+   * The file a new version says it was derived from, checked.
+   *
+   * It must be a file of the same item, because the copies made for a working
+   * version and a release follow the link within that item. It must also be
+   * visible where the new version goes: on no branch, on main, or on the same
+   * branch. Otherwise a file on main could name one that exists only on an
+   * open change order.
+   *
+   * Any version will do. An export of version 1 can arrive after version 2 was
+   * checked in, and version 1 is then the truth.
+   */
+  private static async resolveDerivativeSource(args: {
+    sourceFileId: string
+    itemId: string
+    branchId: string | null
+  }): Promise<{ id: string; fileVersion: number }> {
+    const { sourceFileId, itemId, branchId } = args
+    const source = await db
+      .select({
+        id: vaultFiles.id,
+        itemId: vaultFiles.itemId,
+        fileVersion: vaultFiles.fileVersion,
+        deletedAt: vaultFiles.deletedAt,
+        branchId: vaultFiles.branchId,
+        branchType: branches.branchType,
+      })
+      .from(vaultFiles)
+      .leftJoin(branches, eq(branches.id, vaultFiles.branchId))
+      .where(eq(vaultFiles.id, sourceFileId))
+      .limit(1)
+      .then((rows) => rows.at(0))
+
+    if (!source) {
+      throw new NotFoundError('File', sourceFileId)
+    }
+    const refuse = (message: string, code: string) =>
+      new ValidationError(message, [
+        { field: 'derivativeSourceFileId', message, code },
+      ])
+    if (source.itemId !== itemId) {
+      throw refuse(
+        'The derivative source must be a file of the same item',
+        'DERIVATIVE_SOURCE_OTHER_ITEM',
+      )
+    }
+    if (source.deletedAt) {
+      throw refuse(
+        'A derivative cannot point at a deleted source file',
+        'DERIVATIVE_SOURCE_DELETED',
+      )
+    }
+    if (
+      source.branchId !== null &&
+      source.branchId !== branchId &&
+      source.branchType !== BRANCH_TYPES.main
+    ) {
+      throw refuse(
+        'The derivative source is on another branch',
+        'DERIVATIVE_SOURCE_OTHER_BRANCH',
+      )
+    }
+    return { id: source.id, fileVersion: source.fileVersion }
+  }
+
+  /**
    * Check in a file (unlock and optionally upload new version)
+   *
+   * `derivativeSourceFileId` says what the new version was derived from, as it
+   * does on an upload. Without it the file is still derived from what it was
+   * derived from, but nobody has said from which version, or that a converter
+   * wrote these bytes, so neither is claimed.
    */
   static async checkInFile(
     fileId: string,
     userId: string,
     newFileData?: Buffer,
     metadata?: FileUploadMetadata,
+    derivativeSourceFileId?: string,
   ): Promise<FileRecord | null> {
     const file = await this.getFileMetadata(fileId)
 
@@ -1745,6 +2484,23 @@ export class FileService {
       if (!item) {
         throw new NotFoundError('Item', file.itemId)
       }
+
+      if (derivativeSourceFileId === fileId) {
+        throw new ValidationError('A file cannot be derived from itself', [
+          {
+            field: 'derivativeSourceFileId',
+            message: 'The source is the file being checked in',
+            code: 'DERIVATIVE_SOURCE_SELF',
+          },
+        ])
+      }
+      const derivativeSource = derivativeSourceFileId
+        ? await this.resolveDerivativeSource({
+            sourceFileId: derivativeSourceFileId,
+            itemId: file.itemId,
+            branchId: file.branchId,
+          })
+        : null
 
       // The same naming rule as an upload, with the chain being extended
       // excluded from the clash check: a new version of `10298.sldprt` stays
@@ -1849,6 +2605,10 @@ export class FileService {
                     stored.originalFileName,
                     stored.mimeType,
                   ),
+                derivativeSourceFileId:
+                  derivativeSource?.id ?? file.derivativeSourceFileId,
+                derivativeSourceFileVersion:
+                  derivativeSource?.fileVersion ?? null,
               })
               .returning(),
           ),
@@ -1884,6 +2644,13 @@ export class FileService {
       details: {
         originalFileName: file.originalFileName,
         newVersion: newVersion ? newVersion.fileVersion : null,
+        ...(derivativeSourceFileId && newVersion
+          ? {
+              derivativeSourceFileId: newVersion.derivativeSourceFileId,
+              derivativeSourceFileVersion:
+                newVersion.derivativeSourceFileVersion,
+            }
+          : {}),
       },
     })
 
@@ -2030,6 +2797,12 @@ export class FileService {
               categorySource: file.categorySource,
               isItemThumbnail: file.isItemThumbnail,
               thumbnailFileId: file.thumbnailFileId,
+              // The same content, stamped or signed: still made from what it
+              // was made from.
+              derivativeSourceFileId: file.derivativeSourceFileId,
+              derivativeSourceFileVersion: file.derivativeSourceFileVersion,
+              derivativeConverter: file.derivativeConverter,
+              derivativeConverterVersion: file.derivativeConverterVersion,
             })
             .returning(),
         ),
@@ -2088,6 +2861,22 @@ export class FileService {
       performedBy: params.performedBy,
       details: params.details || {},
     })
+  }
+
+  /**
+   * Log an access that hands an open stream to the caller. If the log fails
+   * the caller never receives the stream, so nobody else can close it.
+   */
+  private static async logStreamedAction(
+    stream: ReadableStream,
+    params: Parameters<typeof FileService.logAction>[0],
+  ): Promise<void> {
+    try {
+      await this.logAction(params)
+    } catch (error) {
+      await stream.cancel().catch(() => {})
+      throw error
+    }
   }
 
   /**
@@ -2738,7 +3527,7 @@ export class FileService {
     const stream = await storage.createReadStream(file.storagePath)
 
     // Log download action
-    await this.logAction({
+    await this.logStreamedAction(stream, {
       fileId: file.id,
       action: 'download',
       performedBy: userId,
@@ -2831,6 +3620,11 @@ export class FileService {
         categorySource: vaultFiles.categorySource,
         isPrimaryModel: vaultFiles.isPrimaryModel,
         isItemThumbnail: vaultFiles.isItemThumbnail,
+        // Derivative provenance (additive): null everywhere it is unknown.
+        derivativeSourceFileId: vaultFiles.derivativeSourceFileId,
+        derivativeSourceFileVersion: vaultFiles.derivativeSourceFileVersion,
+        derivativeConverter: vaultFiles.derivativeConverter,
+        derivativeConverterVersion: vaultFiles.derivativeConverterVersion,
         cadMetadata: vaultFiles.cadMetadata,
         deletedAt: vaultFiles.deletedAt,
         deletedBy: vaultFiles.deletedBy,

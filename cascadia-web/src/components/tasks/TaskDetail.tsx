@@ -19,6 +19,7 @@ import {
   Collapsible,
   CollapsibleContent,
   CollapsibleTrigger,
+  FieldList,
   Tabs,
   TabsContent,
   TabsList,
@@ -187,15 +188,15 @@ export function TaskDetail({
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="flex items-center gap-4">
           <Link to="/tasks">
-            <Button variant="outline" size="icon">
+            <Button aria-label="Back" variant="outline" size="icon">
               <ArrowLeft className="h-4 w-4" />
             </Button>
           </Link>
           <div>
-            <h1 className="text-4xl font-bold text-slate-900 dark:text-white">
+            <h1 className="text-xl font-semibold text-fg">
               {isCreateMode ? 'Create New Task' : currentTask.itemNumber}
             </h1>
-            <p className="text-slate-600 dark:text-slate-400 mt-1">
+            <p className="text-sm text-fg-muted mt-0.5">
               {isCreateMode
                 ? 'Enter the details for the new task'
                 : currentTask.name || 'Unnamed'}
@@ -283,7 +284,7 @@ export function TaskDetail({
                   <CardTitle>Overview</CardTitle>
                 </CardHeader>
                 <CardContent>
-                  <dl className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                  <FieldList className="grid grid-cols-1 md:grid-cols-2 gap-6">
                     <ViewEditText
                       label="Item Number"
                       value={
@@ -320,7 +321,7 @@ export function TaskDetail({
                       placeholder="Task description"
                       className="md:col-span-2"
                     />
-                  </dl>
+                  </FieldList>
                 </CardContent>
               </Card>
 
@@ -367,56 +368,61 @@ export function TaskDetail({
                 <CardHeader>
                   <CardTitle>Assignment</CardTitle>
                 </CardHeader>
-                <CardContent className="space-y-4">
-                  <ViewEditText
-                    label="Assignee"
-                    value={isEditing ? task.assignee : currentTask.assignee}
-                    onChange={(v) => updateField('assignee', v)}
-                    isEditing={isEditing}
-                    placeholder="user@example.com"
-                  />
-                  <ViewEditText
-                    label="Due Date"
-                    value={
-                      isEditing
-                        ? task.dueDate
-                          ? new Date(task.dueDate).toISOString().split('T')[0]
-                          : ''
-                        : formatDate(currentTask.dueDate)
-                    }
-                    onChange={(v) => updateField('dueDate', v)}
-                    isEditing={isEditing}
-                    placeholder="YYYY-MM-DD"
-                  />
-                  <ViewEditNumber
-                    label="Estimated Hours"
-                    value={
-                      isEditing
-                        ? task.estimatedHours
-                        : currentTask.estimatedHours
-                    }
-                    onChange={(v) =>
-                      updateField(
-                        'estimatedHours',
-                        v ? parseFloat(v) : undefined,
-                      )
-                    }
-                    isEditing={isEditing}
-                    unit="hours"
-                    step="0.5"
-                  />
-                  <ViewEditNumber
-                    label="Actual Hours"
-                    value={
-                      isEditing ? task.actualHours : currentTask.actualHours
-                    }
-                    onChange={(v) =>
-                      updateField('actualHours', v ? parseFloat(v) : undefined)
-                    }
-                    isEditing={isEditing}
-                    unit="hours"
-                    step="0.5"
-                  />
+                <CardContent>
+                  <FieldList className="space-y-4">
+                    <ViewEditText
+                      label="Assignee"
+                      value={isEditing ? task.assignee : currentTask.assignee}
+                      onChange={(v) => updateField('assignee', v)}
+                      isEditing={isEditing}
+                      placeholder="user@example.com"
+                    />
+                    <ViewEditText
+                      label="Due Date"
+                      value={
+                        isEditing
+                          ? task.dueDate
+                            ? new Date(task.dueDate).toISOString().split('T')[0]
+                            : ''
+                          : formatDate(currentTask.dueDate)
+                      }
+                      onChange={(v) => updateField('dueDate', v)}
+                      isEditing={isEditing}
+                      placeholder="YYYY-MM-DD"
+                    />
+                    <ViewEditNumber
+                      label="Estimated Hours"
+                      value={
+                        isEditing
+                          ? task.estimatedHours
+                          : currentTask.estimatedHours
+                      }
+                      onChange={(v) =>
+                        updateField(
+                          'estimatedHours',
+                          v ? parseFloat(v) : undefined,
+                        )
+                      }
+                      isEditing={isEditing}
+                      unit="hours"
+                      step="0.5"
+                    />
+                    <ViewEditNumber
+                      label="Actual Hours"
+                      value={
+                        isEditing ? task.actualHours : currentTask.actualHours
+                      }
+                      onChange={(v) =>
+                        updateField(
+                          'actualHours',
+                          v ? parseFloat(v) : undefined,
+                        )
+                      }
+                      isEditing={isEditing}
+                      unit="hours"
+                      step="0.5"
+                    />
+                  </FieldList>
                 </CardContent>
               </Card>
 
@@ -428,26 +434,28 @@ export function TaskDetail({
                     </CollapsibleTrigger>
                   </CardHeader>
                   <CollapsibleContent>
-                    <CardContent className="space-y-3">
-                      <ViewEditStatic
-                        label="Revision"
-                        value={currentTask.revision}
-                      />
-                      <ViewEditStatic
-                        label="Created"
-                        value={formatDate(currentTask.createdAt)}
-                      />
-                      <ViewEditStatic
-                        label="Last Modified"
-                        value={formatDate(currentTask.modifiedAt)}
-                      />
-                      {!isCreateMode && (
+                    <CardContent>
+                      <FieldList className="space-y-3">
                         <ViewEditStatic
-                          label="Task ID"
-                          value={currentTask.id}
-                          mono
+                          label="Revision"
+                          value={currentTask.revision}
                         />
-                      )}
+                        <ViewEditStatic
+                          label="Created"
+                          value={formatDate(currentTask.createdAt)}
+                        />
+                        <ViewEditStatic
+                          label="Last Modified"
+                          value={formatDate(currentTask.modifiedAt)}
+                        />
+                        {!isCreateMode && (
+                          <ViewEditStatic
+                            label="Task ID"
+                            value={currentTask.id}
+                            mono
+                          />
+                        )}
+                      </FieldList>
                     </CardContent>
                   </CollapsibleContent>
                 </Card>
@@ -467,7 +475,7 @@ export function TaskDetail({
           ) : (
             <Card>
               <CardContent className="py-12 text-center">
-                <p className="text-slate-500">
+                <p className="text-fg-muted">
                   Save the task first to view history
                 </p>
               </CardContent>

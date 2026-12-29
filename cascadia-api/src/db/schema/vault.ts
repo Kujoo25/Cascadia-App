@@ -20,6 +20,7 @@ import { items } from './items'
 import { branches } from './versioning'
 import type { AnyPgColumn } from 'drizzle-orm/pg-core'
 import type { OptionApplicability } from '@cascadia/commons/types/variants'
+import type { CadFileStructure } from '@cascadia/commons/vault/file-structure'
 
 export const vaultFiles = pgTable(
   'vault_files',
@@ -110,6 +111,26 @@ export const vaultFiles = pgTable(
       { onDelete: 'set null' },
     ),
 
+    // Derivative provenance: which file a converter (or a connector export)
+    // generated this row from, and that file's version at the time.
+    //
+    // NULL on every row written before the columns existed and on every row
+    // that is not a generated file (native uploads, check-ins, attachments):
+    // the source of an old derivative is not knowable from the row, and a
+    // guessed value would be worse than an honest NULL.
+    //
+    // `derivativeSourceFileId` is a soft pointer, not a foreign key, on
+    // purpose. The source is normally still there (files are soft-deleted),
+    // but a derivative may outlive its source row's hard deletion; a dangling
+    // id is recorded rather than a delete the FK would refuse, and a reader
+    // that cannot find the source treats the provenance as unknown.
+    derivativeSourceFileId: uuid('derivative_source_file_id'),
+    derivativeSourceFileVersion: integer('derivative_source_file_version'),
+    derivativeConverter: varchar('derivative_converter', { length: 100 }),
+    derivativeConverterVersion: varchar('derivative_converter_version', {
+      length: 100,
+    }),
+
     deletedAt: timestamp('deleted_at', { withTimezone: true }), // Soft delete
     deletedBy: uuid('deleted_by').references(() => users.id),
   },
@@ -136,6 +157,9 @@ export const vaultFiles = pgTable(
     // On the pointer column, and kept: it is what the self-FK's SET NULL scan
     // reads when a thumbnail file is hard-deleted.
     index('idx_vault_files_thumbnail').on(table.thumbnailFileId),
+    // "Which derivatives came from this source". Plain, not unique: a
+    // superseded row may share a source with the live one.
+    index('idx_vault_files_derivative_source').on(table.derivativeSourceFileId),
     // Partial and unique, on itemId: "at most one thumbnail per item" was a
     // comment the database did nothing about, and the index that stood here
     // was a bare whole-table boolean btree — two values over every row, which
@@ -367,6 +391,56 @@ export const cadModelNodeLinksRelations = relations(
   ({ one }) => ({
     creator: one(users, {
       fields: [cadModelNodeLinks.createdBy],
+      references: [users.id],
+    }),
+  }),
+)
+
+/**
+ * One CAD structure snapshot per native-file **version**.
+ *
+ * Keyed by `vault_files.id` — not a separate branch/name key — so branch
+ * visibility, history, copies, soft-delete/restore and promotion follow the
+ * file row exactly as the file itself does. A snapshot describes the bytes of
+ * that version and nothing else: a checked-in version starts without one until
+ * the connector sends it, and old versions keep theirs.
+ *
+ * The row is a serialized {@link CadFileStructure} validated on write; readers
+ * receive it verbatim. Copying a file row (`copyFilesToItem`, design clone)
+ * copies this row too and remaps reference file ids inside the copy set.
+ */
+export const cadFileStructures = pgTable('cad_file_structures', {
+  vaultFileId: uuid('vault_file_id')
+    .primaryKey()
+    .references(() => vaultFiles.id, { onDelete: 'cascade' }),
+  snapshot: jsonb('snapshot').$type<CadFileStructure>().notNull(),
+  createdBy: uuid('created_by').references(() => users.id, {
+    onDelete: 'set null',
+  }),
+  createdAt: timestamp('created_at', { withTimezone: true })
+    .defaultNow()
+    .notNull(),
+  updatedBy: uuid('updated_by').references(() => users.id, {
+    onDelete: 'set null',
+  }),
+  updatedAt: timestamp('updated_at', { withTimezone: true })
+    .defaultNow()
+    .notNull(),
+})
+
+export const cadFileStructuresRelations = relations(
+  cadFileStructures,
+  ({ one }) => ({
+    vaultFile: one(vaultFiles, {
+      fields: [cadFileStructures.vaultFileId],
+      references: [vaultFiles.id],
+    }),
+    creator: one(users, {
+      fields: [cadFileStructures.createdBy],
+      references: [users.id],
+    }),
+    updater: one(users, {
+      fields: [cadFileStructures.updatedBy],
       references: [users.id],
     }),
   }),

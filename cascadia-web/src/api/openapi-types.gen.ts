@@ -276,6 +276,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/connected-apps": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getApiV1AdminConnectedApps"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/connected-apps/{appId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["deleteApiV1AdminConnectedAppsByAppId"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/item-type-configs": {
         parameters: {
             query?: never;
@@ -721,6 +753,61 @@ export interface paths {
         put?: never;
         post?: never;
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/connected-apps": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List the apps you have connected */
+        get: operations["getApiV1AuthConnectedApps"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/connected-apps/request": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Describe an app that is asking to connect */
+        get: operations["getApiV1AuthConnectedAppsRequest"];
+        put?: never;
+        /**
+         * Approve or refuse an app that is asking to connect
+         * @description Returns the address to send the browser to, which is the app’s own.
+         */
+        post: operations["postApiV1AuthConnectedAppsRequest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/connected-apps/{appId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Disconnect an app */
+        delete: operations["deleteApiV1AuthConnectedAppsByAppId"];
         options?: never;
         head?: never;
         patch?: never;
@@ -2545,6 +2632,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /**
+         * Check in a file, with or without a new version
+         * @description With no body, releases your checkout. As `multipart/form-data` with a `file` part, stores it as the next version and releases the checkout.
+         */
         post: operations["postApiV1FilesByFileIdCheckin"];
         delete?: never;
         options?: never;
@@ -2669,6 +2760,30 @@ export interface paths {
         };
         get: operations["getApiV1FilesByFileIdMetadata"];
         put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/files/{fileId}/structure": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read a file version's CAD structure snapshot
+         * @description One snapshot describes one file version: its own BOM rows and direct references, with no nested snapshots. Returns `snapshot: null` when the connector has not sent one yet. `resolve=true` resolves references to exact item and file versions (ambiguous path-only references stay unresolved). A path-only reference matches the file on the item version current in this file's context; a reference to a file the caller may not read is reported as `file-not-found`.
+         */
+        get: operations["getApiV1FilesByFileIdStructure"];
+        /**
+         * Replace a file version's CAD structure snapshot
+         * @description Atomic replace (one row per native-file version). Follows check-in rules: a released file, locked branch, another user’s checkout or a superseded version refuses the write. Reference `fileId`s must name a known, undeleted file version the caller may read, visible on main, branchless, or on the same branch as this file; any version and any item are allowed.
+         */
+        put: operations["putApiV1FilesByFileIdStructure"];
         post?: never;
         delete?: never;
         options?: never;
@@ -3318,6 +3433,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/items/{id}/move-design": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["postApiV1ItemsByIdMoveDesign"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/items/{id}/relationships": {
         parameters: {
             query?: never;
@@ -3533,7 +3664,7 @@ export interface paths {
         put?: never;
         /**
          * Upload one or more files to an item
-         * @description `multipart/form-data`. Every part carrying a file is uploaded; the part name is free, and the client uses `file0`, `file1`, and so on. Optional parts hang off each file part by name: `<name>_description`, `<name>_isThumbnail` (the string `true`), and `<name>_applicability` (JSON; omitted means common to every execution). A single `branchId` part applies to the whole request. Uploading a STEP or IGES file does not convert it — call POST /api/v1/files/:fileId/convert with the returned id.
+         * @description `multipart/form-data`. Every part carrying a file is uploaded; the part name is free, and the client uses `file0`, `file1`, and so on. Optional parts hang off each file part by name: `<name>_description`, `<name>_isThumbnail` (the string `true`), `<name>_applicability` (JSON; omitted means common to every execution), and `<name>_derivativeSourceFileId` (the file this one was derived from — a STEP exported from the drawing, say — recorded with that file's version). A single `branchId` part applies to the whole request. Uploading a STEP or IGES file does not convert it — call POST /api/v1/files/:fileId/convert with the returned id.
          */
         post: operations["postApiV1ItemsByItemIdFilesUpload"];
         delete?: never;
@@ -7085,6 +7216,40 @@ export interface operations {
             500: components["responses"]["ServerError"];
         };
     };
+    getApiV1AdminConnectedApps: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            400: components["responses"]["ValidationError"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["ServerError"];
+        };
+    };
+    deleteApiV1AdminConnectedAppsByAppId: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                appId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            400: components["responses"]["ValidationError"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["ServerError"];
+        };
+    };
     getApiV1AdminItemTypeConfigs: {
         parameters: {
             query?: never;
@@ -7892,6 +8057,152 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
+            400: components["responses"]["ValidationError"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["ServerError"];
+        };
+    };
+    getApiV1AuthConnectedApps: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            connectedApps: {
+                                /** @enum {string} */
+                                access: "read" | "write";
+                                appHost: string;
+                                appName: string;
+                                connectedAt: string;
+                                expiresAt: string | null;
+                                id: string;
+                                lastUsedAt: string | null;
+                                /** @enum {string} */
+                                status: "active" | "expired";
+                            }[];
+                            serverUrl: string | null;
+                        };
+                    };
+                };
+            };
+            400: components["responses"]["ValidationError"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["ServerError"];
+        };
+    };
+    getApiV1AuthConnectedAppsRequest: {
+        parameters: {
+            query: {
+                request: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            app: {
+                                appHost: string;
+                                appName: string;
+                                /** @enum {string} */
+                                requestedAccess: "read" | "write";
+                                returnHost: string;
+                                returnsToThisComputer: boolean;
+                            };
+                        };
+                    };
+                };
+            };
+            400: components["responses"]["ValidationError"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["ServerError"];
+        };
+    };
+    postApiV1AuthConnectedAppsRequest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    access: ("read" | "write") | null;
+                    request: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            redirectTo: string;
+                        };
+                    };
+                };
+            };
+            400: components["responses"]["ValidationError"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["ServerError"];
+        };
+    };
+    deleteApiV1AuthConnectedAppsByAppId: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                appId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            success: boolean;
+                        };
+                    };
+                };
+            };
             400: components["responses"]["ValidationError"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
@@ -9753,6 +10064,13 @@ export interface operations {
                     parentDesignId?: string | null;
                     plannedQuantity?: number | null;
                     programId?: string | null;
+                    workflowPolicies?: {
+                        Deviation?: string | null;
+                        ECN?: string | null;
+                        ECO?: string | null;
+                        MCO?: string | null;
+                        XCO?: string | null;
+                    };
                 };
             };
         };
@@ -10440,6 +10758,13 @@ export interface operations {
                     parentDesignId?: string | null;
                     plannedQuantity?: number | null;
                     programId?: string | null;
+                    workflowPolicies?: {
+                        Deviation?: string | null;
+                        ECN?: string | null;
+                        ECO?: string | null;
+                        MCO?: string | null;
+                        XCO?: string | null;
+                    };
                 };
             };
         };
@@ -11844,7 +12169,23 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody?: {
+            content: {
+                "multipart/form-data": {
+                    /**
+                     * Format: uuid
+                     * @description The file this version was derived from, recorded with its version: the native file a STEP was exported from, say. Any version of a file of the same item, on main or on the same branch. Omitted, the file keeps the source it had, with the source version unknown.
+                     */
+                    derivativeSourceFileId?: string;
+                    description?: string;
+                    /**
+                     * Format: binary
+                     * @description The new version. Omit only to unlock.
+                     */
+                    file?: string;
+                };
+            };
+        };
         responses: {
             400: components["responses"]["ValidationError"];
             401: components["responses"]["Unauthorized"];
@@ -12017,6 +12358,180 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
+            400: components["responses"]["ValidationError"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["ServerError"];
+        };
+    };
+    getApiV1FilesByFileIdStructure: {
+        parameters: {
+            query?: {
+                resolve?: "true" | "false";
+            };
+            header?: never;
+            path: {
+                fileId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            /** Format: uuid */
+                            fileId: string;
+                            /** @description Present when `resolve=true`; empty when there is no snapshot. */
+                            resolvedReferences?: {
+                                fileName: string;
+                                fileVersion: number | null;
+                                itemId: string | null;
+                                itemName: string | null;
+                                itemNumber: string | null;
+                                occurrencePaths: string[][];
+                                path: string;
+                                /** @enum {string} */
+                                reason?: "file-not-found" | "file-deleted" | "file-other-branch" | "reference-not-found" | "reference-ambiguous";
+                                requestedFileId: string | null;
+                                resolved: boolean;
+                                resolvedFileId: string | null;
+                            }[];
+                            snapshot: {
+                                cadSystem: string;
+                                generator: string;
+                                references: {
+                                    /** Format: uuid */
+                                    fileId?: string;
+                                    fileName: string;
+                                    occurrencePaths: string[][];
+                                    path: string;
+                                }[];
+                                rows: {
+                                    cadLine?: string;
+                                    /** @enum {string} */
+                                    class: "external" | "library" | "local";
+                                    itemName?: string;
+                                    itemNumber?: string;
+                                    label: string;
+                                    name: string;
+                                    occurrencePaths: string[][];
+                                    parentRowKey?: string | null;
+                                    properties?: {
+                                        [key: string]: string;
+                                    };
+                                    quantity: number;
+                                    rowKey: string;
+                                    unit?: string;
+                                }[];
+                                /** @constant */
+                                schemaVersion: 2;
+                            } | null;
+                        };
+                    };
+                };
+            };
+            400: components["responses"]["ValidationError"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["ServerError"];
+        };
+    };
+    putApiV1FilesByFileIdStructure: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                fileId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    cadSystem: string;
+                    generator: string;
+                    references: {
+                        /** Format: uuid */
+                        fileId?: string;
+                        fileName: string;
+                        occurrencePaths: string[][];
+                        path: string;
+                    }[];
+                    rows: {
+                        cadLine?: string;
+                        /** @enum {string} */
+                        class: "external" | "library" | "local";
+                        itemName?: string;
+                        itemNumber?: string;
+                        label: string;
+                        name: string;
+                        occurrencePaths: string[][];
+                        parentRowKey?: string | null;
+                        properties?: {
+                            [key: string]: string;
+                        };
+                        quantity: number;
+                        rowKey: string;
+                        unit?: string;
+                    }[];
+                    /** @constant */
+                    schemaVersion: 2;
+                };
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            /** Format: uuid */
+                            fileId: string;
+                            snapshot: {
+                                cadSystem: string;
+                                generator: string;
+                                references: {
+                                    /** Format: uuid */
+                                    fileId?: string;
+                                    fileName: string;
+                                    occurrencePaths: string[][];
+                                    path: string;
+                                }[];
+                                rows: {
+                                    cadLine?: string;
+                                    /** @enum {string} */
+                                    class: "external" | "library" | "local";
+                                    itemName?: string;
+                                    itemNumber?: string;
+                                    label: string;
+                                    name: string;
+                                    occurrencePaths: string[][];
+                                    parentRowKey?: string | null;
+                                    properties?: {
+                                        [key: string]: string;
+                                    };
+                                    quantity: number;
+                                    rowKey: string;
+                                    unit?: string;
+                                }[];
+                                /** @constant */
+                                schemaVersion: 2;
+                            };
+                        };
+                    };
+                };
+            };
             400: components["responses"]["ValidationError"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
@@ -13821,6 +14336,35 @@ export interface operations {
             500: components["responses"]["ServerError"];
         };
     };
+    postApiV1ItemsByIdMoveDesign: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    childPolicy: "refuse" | "detach";
+                    /** @enum {string} */
+                    partType?: "Manufacture" | "Purchase" | "Software" | "Phantom";
+                    /** Format: uuid */
+                    targetDesignId: string;
+                };
+            };
+        };
+        responses: {
+            400: components["responses"]["ValidationError"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["ServerError"];
+        };
+    };
     getApiV1ItemsByIdRelationships: {
         parameters: {
             query?: never;
@@ -14246,6 +14790,11 @@ export interface operations {
                     file0?: string;
                     /** @description JSON OptionApplicability for `file0`; omit for a common file. Repeat for file1, file2, … */
                     file0_applicability?: string;
+                    /**
+                     * Format: uuid
+                     * @description The file `file0` was derived from, recorded with its version. Any version of a file of the same item, on main or on the branch being uploaded to. Repeat for file1, file2, …
+                     */
+                    file0_derivativeSourceFileId?: string;
                     /** @description Description stored against `file0`. */
                     file0_description?: string;
                     /**

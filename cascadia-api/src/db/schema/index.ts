@@ -5,6 +5,7 @@
 export * from './users'
 export * from './programs'
 export * from './designs'
+export * from './design-workflow-policies'
 export * from './versioning'
 export * from './items'
 export * from './software'
@@ -24,6 +25,7 @@ export * from './cache'
 export * from './crossReferences'
 export * from './componentCatalog'
 export * from './api-keys'
+export * from './connected-apps'
 
 // Module-owned schema files are deliberately absent. They are composed into the
 // app by `cascadia-app/src/modules.schema.ts`, which is what drizzle-kit reads; code

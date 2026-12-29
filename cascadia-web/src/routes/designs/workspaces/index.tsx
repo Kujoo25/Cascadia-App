@@ -3,9 +3,9 @@
 
 import { Link, createFileRoute } from '@tanstack/react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowLeft, GitBranch, Trash2 } from 'lucide-react'
+import { GitBranch, Trash2 } from 'lucide-react'
 import type { Workspace } from '@/query'
-import { PageContainer } from '@/components/layout'
+import { PageContainer, PageHeader } from '@/components/layout'
 import {
   Badge,
   Button,
@@ -96,41 +96,18 @@ function WorkspacesPage() {
   }, {})
 
   return (
-    <PageContainer maxWidth="wide">
-      {/* Header */}
-      <div className="flex items-center gap-4">
-        <Link to="/designs">
-          <Button variant="ghost" size="icon">
-            <ArrowLeft className="h-4 w-4" />
-          </Button>
-        </Link>
-        <div>
-          <h1 className="text-3xl font-bold text-slate-900 dark:text-white">
-            My Workspaces
-          </h1>
-          <p className="text-slate-600 dark:text-slate-400 mt-1">
-            Manage your private development branches
-          </p>
-        </div>
-      </div>
-
-      {/* Stats */}
-      <Card>
-        <CardHeader className="pb-3">
-          <CardDescription>Total Workspaces</CardDescription>
-          <CardTitle className="text-3xl">{workspaces.length}</CardTitle>
-        </CardHeader>
-      </Card>
+    <PageContainer>
+      <PageHeader title="My Workspaces" />
 
       {/* Workspaces by Design */}
       {Object.keys(workspacesByDesign).length === 0 ? (
         <Card>
           <CardContent className="py-12 text-center">
-            <GitBranch className="h-12 w-12 text-slate-300 dark:text-slate-600 mx-auto mb-4" />
-            <h3 className="text-lg font-medium text-slate-900 dark:text-white mb-2">
+            <GitBranch className="h-12 w-12 text-fg-subtle mx-auto mb-4" />
+            <h3 className="text-lg font-medium text-fg mb-2">
               No workspaces yet
             </h3>
-            <p className="text-slate-600 dark:text-slate-400 max-w-md mx-auto">
+            <p className="text-fg-secondary max-w-md mx-auto">
               Workspaces are private branches for development work. Create one
               when adding new items to a design.
             </p>
@@ -162,19 +139,19 @@ function WorkspacesPage() {
                     return (
                       <div
                         key={workspace.id}
-                        className="flex items-center justify-between p-3 bg-slate-50 dark:bg-slate-800 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors"
+                        className="flex items-center justify-between p-3 bg-surface-muted rounded-lg hover:bg-surface-muted transition-colors"
                       >
                         <Link
                           to="/designs/workspaces/$id"
                           params={{ id: workspace.id }}
                           className="flex items-center gap-3 flex-1"
                         >
-                          <GitBranch className="h-5 w-5 text-cyan-500" />
+                          <GitBranch className="h-5 w-5 text-accent-fg" />
                           <div>
-                            <div className="font-medium text-slate-900 dark:text-white hover:text-blue-600 dark:hover:text-blue-400">
+                            <div className="font-medium text-fg hover:text-accent-fg">
                               {displayName}
                             </div>
-                            <div className="text-sm text-slate-500">
+                            <div className="text-sm text-fg-muted">
                               Created{' '}
                               {new Date(
                                 workspace.createdAt,
@@ -186,10 +163,11 @@ function WorkspacesPage() {
                           )}
                         </Link>
                         <Button
+                          aria-label="Delete"
                           variant="ghost"
                           size="icon"
                           onClick={() => handleDeleteWorkspace(workspace)}
-                          className="text-slate-500 hover:text-red-600 dark:hover:text-red-400"
+                          className="text-fg-muted hover:text-danger-fg"
                         >
                           <Trash2 className="h-4 w-4" />
                         </Button>

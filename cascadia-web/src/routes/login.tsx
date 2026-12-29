@@ -1,13 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Cascadia PLM LLC
 
-import {
-  ClientOnly,
-  createFileRoute,
-  useNavigate,
-} from '@tanstack/react-router'
-import { useEffect, useRef, useState } from 'react'
+import { createFileRoute, useRouter } from '@tanstack/react-router'
+import { useEffect, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { safeReturnPath } from '@cascadia/commons/auth/return-path'
 import { invalidateEverything } from '../query'
 import { authProvidersQuery } from '../query/options/auth'
 import { Button } from '../components/ui/Button'
@@ -15,8 +12,6 @@ import { Input } from '../components/ui/Input'
 import { Label } from '../components/ui/Label'
 import { Card } from '../components/ui/Card'
 import { LoadingSpinner } from '../components/ui/LoadingSpinner'
-import { AnimatedGearBackground } from '../components/AnimatedGearBackground'
-import type { AnimatedGearBackgroundRef } from '../components/AnimatedGearBackground'
 import { apiErrorFromResponse } from '@/api/client'
 import cascadiaLogo from '/cascadia-plm-logo-icon.svg'
 
@@ -39,14 +34,22 @@ export const Route = createFileRoute('/login')({
 })
 
 function LoginPage() {
-  const navigate = useNavigate()
+  const router = useRouter()
   const queryClient = useQueryClient()
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')
   const [isLoading, setIsLoading] = useState(false)
   const [oauthLoading, setOauthLoading] = useState<string | null>(null)
-  const gearBackgroundRef = useRef<AnimatedGearBackgroundRef>(null)
+  // Where the person was going when they were asked to sign in. Read once,
+  // because the effect below clears the address.
+  const [returnPath] = useState(() =>
+    safeReturnPath(new URLSearchParams(window.location.search).get('redirect')),
+  )
+  const providerSignIn = (provider: 'google' | 'github') => {
+    setOauthLoading(provider)
+    window.location.href = `/api/v1/auth/${provider}?${new URLSearchParams({ redirect: returnPath }).toString()}`
+  }
 
   // Only offer the providers the server actually has credentials for; both
   // buttons stay hidden until the answer arrives.
@@ -102,14 +105,8 @@ function LoginPage() {
       // in place and the navigate below is redirected right back here.
       invalidateEverything(queryClient)
 
-      // Trigger gear speed-up animation
-      gearBackgroundRef.current?.speedUp()
-
-      // Store session token in cookie (handled by server)
-      // Brief delay to show the speed-up animation before redirect
-      setTimeout(() => {
-        navigate({ to: '/' })
-      }, 800)
+      // The session token is stored in a cookie by the server.
+      router.history.push(returnPath)
     } catch (err) {
       setError(
         err instanceof Error
@@ -121,33 +118,19 @@ function LoginPage() {
   }
 
   return (
-    <div className="min-h-screen flex items-center justify-center px-4 relative">
-      {/* Animated gear background - only render on client to avoid hydration mismatch */}
-      <ClientOnly
-        fallback={
-          <div className="fixed inset-0 bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900" />
-        }
-      >
-        <AnimatedGearBackground ref={gearBackgroundRef} />
-      </ClientOnly>
-
-      {/* Login card - positioned above background */}
-      <Card className="w-full max-w-md p-8 relative z-10 bg-white/95 dark:bg-gray-900/95 backdrop-blur-sm shadow-2xl">
-        <div className="mb-8 text-center">
+    <div className="min-h-screen flex items-center justify-center px-4 bg-canvas">
+      <Card className="w-full max-w-sm p-6">
+        <div className="mb-6 text-center">
           <div className="flex justify-center mb-4">
-            <img src={cascadiaLogo} alt="Cascadia PLM" className="h-16 w-16" />
+            <img src={cascadiaLogo} alt="Cascadia PLM" className="h-12 w-12" />
           </div>
-          <h1 className="text-3xl font-bold text-gray-900 dark:text-gray-100 mb-2">
-            Cascadia PLM
-          </h1>
-          <p className="text-gray-600 dark:text-gray-400">
-            Sign in to your account
-          </p>
+          <h1 className="text-xl font-semibold text-fg mb-1">Cascadia PLM</h1>
+          <p className="text-sm text-fg-muted">Sign in to your account</p>
         </div>
 
         <form
           onSubmit={handleSubmit}
-          className="space-y-6"
+          className="space-y-4"
           data-testid="login-form"
         >
           <div className="space-y-2">
@@ -181,7 +164,7 @@ function LoginPage() {
 
           {error && (
             <div
-              className="bg-red-50 dark:bg-red-900/30 border border-red-200 dark:border-red-800 text-red-700 dark:text-red-400 px-4 py-3 rounded"
+              className="bg-danger-soft border border-danger-border text-danger-fg px-4 py-3 rounded"
               data-testid="login-error"
             >
               {error}
@@ -209,10 +192,10 @@ function LoginPage() {
         {(providers.google || providers.github) && (
           <div className="relative my-6">
             <div className="absolute inset-0 flex items-center">
-              <div className="w-full border-t border-gray-300 dark:border-gray-600" />
+              <div className="w-full border-t border-border-strong" />
             </div>
             <div className="relative flex justify-center text-sm">
-              <span className="bg-white dark:bg-gray-900 px-2 text-gray-500 dark:text-gray-400">
+              <span className="bg-surface px-2 text-fg-muted">
                 Or continue with
               </span>
             </div>
@@ -226,10 +209,7 @@ function LoginPage() {
             variant="outline"
             className="w-full flex items-center justify-center gap-2"
             disabled={!!oauthLoading || isLoading}
-            onClick={() => {
-              setOauthLoading('google')
-              window.location.href = '/api/v1/auth/google'
-            }}
+            onClick={() => providerSignIn('google')}
             data-testid="login-google"
           >
             {oauthLoading === 'google' ? (
@@ -265,10 +245,7 @@ function LoginPage() {
             variant="outline"
             className="w-full flex items-center justify-center gap-2 mt-3"
             disabled={!!oauthLoading || isLoading}
-            onClick={() => {
-              setOauthLoading('github')
-              window.location.href = '/api/v1/auth/github'
-            }}
+            onClick={() => providerSignIn('github')}
             data-testid="login-github"
           >
             {oauthLoading === 'github' ? (

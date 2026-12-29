@@ -2,7 +2,7 @@
 // Copyright (c) 2026 Cascadia PLM LLC
 
 import { Link } from '@tanstack/react-router'
-import { useEffect, useState } from 'react'
+import { useEffect, useId, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { ArrowLeft, Edit, Save, Trash2, X } from 'lucide-react'
 import type { Issue } from '@cascadia/commons/items/types/issue'
@@ -27,6 +27,7 @@ import {
   Collapsible,
   CollapsibleContent,
   CollapsibleTrigger,
+  FieldList,
   Tabs,
   TabsContent,
   TabsList,
@@ -170,6 +171,7 @@ export function IssueDetail({
   onTabChange,
 }: IssueDetailProps) {
   const { confirm } = useAlertDialog()
+  const designsTitleId = useId()
 
   const isCreateMode = !initialIssue?.id
 
@@ -269,15 +271,15 @@ export function IssueDetail({
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="flex items-center gap-4">
           <Link to="/issues">
-            <Button variant="outline" size="icon">
+            <Button aria-label="Back" variant="outline" size="icon">
               <ArrowLeft className="h-4 w-4" />
             </Button>
           </Link>
           <div>
-            <h1 className="text-4xl font-bold text-slate-900 dark:text-white">
+            <h1 className="text-xl font-semibold text-fg">
               {isCreateMode ? 'Create New Issue' : currentIssue.itemNumber}
             </h1>
-            <p className="text-slate-600 dark:text-slate-400 mt-1">
+            <p className="text-sm text-fg-muted mt-0.5">
               {isCreateMode
                 ? 'Enter the details for the new issue'
                 : currentIssue.name || 'Unnamed'}
@@ -378,7 +380,7 @@ export function IssueDetail({
                   <CardTitle>Overview</CardTitle>
                 </CardHeader>
                 <CardContent>
-                  <dl className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                  <FieldList className="grid grid-cols-1 md:grid-cols-2 gap-6">
                     <ViewEditText
                       label="Issue Number"
                       value={
@@ -441,7 +443,7 @@ export function IssueDetail({
                       placeholder="Detailed description of the issue"
                       className="md:col-span-2"
                     />
-                  </dl>
+                  </FieldList>
                 </CardContent>
               </Card>
 
@@ -450,7 +452,7 @@ export function IssueDetail({
                   <CardTitle>Root Cause & Resolution</CardTitle>
                 </CardHeader>
                 <CardContent>
-                  <dl className="space-y-6">
+                  <FieldList className="space-y-6">
                     <ViewEditTextarea
                       label="Root Cause"
                       value={
@@ -469,7 +471,7 @@ export function IssueDetail({
                       isEditing={isEditing}
                       placeholder="How the issue was resolved"
                     />
-                  </dl>
+                  </FieldList>
                 </CardContent>
               </Card>
             </div>
@@ -479,24 +481,26 @@ export function IssueDetail({
                 <CardHeader>
                   <CardTitle>Assignment</CardTitle>
                 </CardHeader>
-                <CardContent className="space-y-4">
-                  <ViewEditText
-                    label="Assigned To"
-                    value={
-                      isEditing ? issue.assignedTo : currentIssue.assignedTo
-                    }
-                    onChange={(v) => updateField('assignedTo', v)}
-                    isEditing={isEditing}
-                    placeholder="user@example.com"
-                  />
-                  <ViewEditStatic
-                    label="Reported Date"
-                    value={formatDate(currentIssue.reportedDate)}
-                  />
-                  <ViewEditStatic
-                    label="Resolved Date"
-                    value={formatDate(currentIssue.resolvedDate)}
-                  />
+                <CardContent>
+                  <FieldList className="space-y-4">
+                    <ViewEditText
+                      label="Assigned To"
+                      value={
+                        isEditing ? issue.assignedTo : currentIssue.assignedTo
+                      }
+                      onChange={(v) => updateField('assignedTo', v)}
+                      isEditing={isEditing}
+                      placeholder="user@example.com"
+                    />
+                    <ViewEditStatic
+                      label="Reported Date"
+                      value={formatDate(currentIssue.reportedDate)}
+                    />
+                    <ViewEditStatic
+                      label="Resolved Date"
+                      value={formatDate(currentIssue.resolvedDate)}
+                    />
+                  </FieldList>
                 </CardContent>
               </Card>
 
@@ -504,7 +508,9 @@ export function IssueDetail({
               {designs.length > 0 && (
                 <Card>
                   <CardHeader>
-                    <CardTitle>Associated Designs</CardTitle>
+                    <CardTitle id={designsTitleId}>
+                      Associated Designs
+                    </CardTitle>
                   </CardHeader>
                   <CardContent>
                     {isEditing ? (
@@ -514,8 +520,9 @@ export function IssueDetail({
                           value={issue.designIds || []}
                           onChange={(value) => updateField('designIds', value)}
                           placeholder="Select designs..."
+                          aria-labelledby={designsTitleId}
                         />
-                        <p className="text-sm text-slate-500 dark:text-slate-400">
+                        <p className="text-sm text-fg-muted">
                           Optional: Associate with one or more designs
                         </p>
                       </div>
@@ -528,7 +535,7 @@ export function IssueDetail({
                         ))}
                       </div>
                     ) : (
-                      <p className="text-sm text-slate-500 dark:text-slate-400">
+                      <p className="text-sm text-fg-muted">
                         No designs associated
                       </p>
                     )}
@@ -562,22 +569,22 @@ export function IssueDetail({
                       <CardContent className="pt-0">
                         {Object.keys(currentIssue.attributes || {}).length >
                         0 ? (
-                          <dl className="space-y-3">
+                          <FieldList className="space-y-3">
                             {Object.entries(currentIssue.attributes || {}).map(
                               ([key, value]) => (
                                 <div key={key} className="space-y-1">
-                                  <dt className="text-sm font-medium text-slate-500 dark:text-slate-400">
+                                  <dt className="text-sm font-medium text-fg-muted">
                                     {key}
                                   </dt>
-                                  <dd className="text-slate-900 dark:text-white bg-slate-100 dark:bg-slate-900 px-3 py-1.5 rounded-md">
+                                  <dd className="text-fg bg-surface-muted px-3 py-1.5 rounded-md">
                                     {formatAttributeValue(value) || '-'}
                                   </dd>
                                 </div>
                               ),
                             )}
-                          </dl>
+                          </FieldList>
                         ) : (
-                          <p className="text-sm text-slate-500 dark:text-slate-400">
+                          <p className="text-sm text-fg-muted">
                             No custom attributes defined.
                           </p>
                         )}
@@ -595,26 +602,28 @@ export function IssueDetail({
                     </CollapsibleTrigger>
                   </CardHeader>
                   <CollapsibleContent>
-                    <CardContent className="space-y-3">
-                      <ViewEditStatic
-                        label="Revision"
-                        value={currentIssue.revision}
-                      />
-                      <ViewEditStatic
-                        label="Created"
-                        value={formatDate(currentIssue.createdAt)}
-                      />
-                      <ViewEditStatic
-                        label="Last Modified"
-                        value={formatDate(currentIssue.modifiedAt)}
-                      />
-                      {!isCreateMode && (
+                    <CardContent>
+                      <FieldList className="space-y-3">
                         <ViewEditStatic
-                          label="Issue ID"
-                          value={currentIssue.id}
-                          mono
+                          label="Revision"
+                          value={currentIssue.revision}
                         />
-                      )}
+                        <ViewEditStatic
+                          label="Created"
+                          value={formatDate(currentIssue.createdAt)}
+                        />
+                        <ViewEditStatic
+                          label="Last Modified"
+                          value={formatDate(currentIssue.modifiedAt)}
+                        />
+                        {!isCreateMode && (
+                          <ViewEditStatic
+                            label="Issue ID"
+                            value={currentIssue.id}
+                            mono
+                          />
+                        )}
+                      </FieldList>
                     </CardContent>
                   </CollapsibleContent>
                 </Card>
@@ -634,7 +643,7 @@ export function IssueDetail({
           ) : (
             <Card>
               <CardContent className="py-12 text-center">
-                <p className="text-slate-500">
+                <p className="text-fg-muted">
                   Save the issue first to view history
                 </p>
               </CardContent>

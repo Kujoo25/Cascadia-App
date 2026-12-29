@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Cascadia PLM LLC
 
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Search, X } from 'lucide-react'
 import { Badge, Button, FormField, Input } from '@/components/ui'
@@ -63,8 +63,13 @@ export function OutputPartField({
     onChange(undefined)
   }
 
+  // The label and the help text belong to the search box, which sits inside
+  // a wrapper: FormField can only wire its direct child, so wire it here.
+  const inputId = useId()
+
   return (
     <FormField
+      id={inputId}
       label="Output Part"
       required
       error={error}
@@ -72,10 +77,10 @@ export function OutputPartField({
       helpText="The part this procedure builds. Determines which design the work instruction belongs to."
     >
       {selected || value ? (
-        <div className="flex items-center justify-between gap-3 rounded-md border bg-slate-50 p-3 dark:border-slate-700 dark:bg-slate-800/50">
+        <div className="flex items-center justify-between gap-3 rounded-md border bg-surface-muted p-3 border-border">
           <div className="min-w-0">
             <div className="flex items-center gap-2">
-              <span className="font-medium text-sky-600 dark:text-sky-400">
+              <span className="font-medium text-accent-fg">
                 {selected?.itemNumber ?? value}
               </span>
               {selected && (
@@ -90,7 +95,7 @@ export function OutputPartField({
               )}
             </div>
             {selected?.name && (
-              <p className="truncate text-sm text-slate-600 dark:text-slate-400">
+              <p className="truncate text-sm text-fg-secondary">
                 {selected.name}
               </p>
             )}
@@ -110,8 +115,12 @@ export function OutputPartField({
       ) : (
         <div className="space-y-2">
           <div className="relative">
-            <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+            <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-fg-subtle" />
             <Input
+              id={inputId}
+              aria-required
+              aria-invalid={error ? true : undefined}
+              aria-describedby={error ? `${inputId}-error` : `${inputId}-help`}
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Search by part number or name..."
@@ -122,15 +131,15 @@ export function OutputPartField({
           </div>
 
           {isFetching && (
-            <p className="py-1 text-sm text-slate-500">Searching...</p>
+            <p className="py-1 text-sm text-fg-muted">Searching...</p>
           )}
           {!isFetching && debounced.length >= 2 && results.length === 0 && (
-            <p className="py-1 text-sm text-slate-500">
+            <p className="py-1 text-sm text-fg-muted">
               No parts found matching "{debounced}"
             </p>
           )}
           {results.length > 0 && (
-            <div className="max-h-48 space-y-1 overflow-y-auto rounded-md border p-1 dark:border-slate-700">
+            <div className="max-h-48 space-y-1 overflow-y-auto rounded-md border p-1 border-border">
               {results.map((part) => (
                 <button
                   key={part.id}
@@ -138,12 +147,12 @@ export function OutputPartField({
                   onClick={() => select(part)}
                   className={cn(
                     'flex w-full items-center justify-between rounded-md p-2 text-left',
-                    'transition-colors hover:bg-slate-100 dark:hover:bg-slate-700',
+                    'transition-colors hover:bg-surface-muted',
                   )}
                 >
                   <div className="min-w-0">
                     <div className="flex items-center gap-2">
-                      <span className="font-medium text-sky-600 dark:text-sky-400">
+                      <span className="font-medium text-accent-fg">
                         {part.itemNumber}
                       </span>
                       <Badge variant="secondary" className="text-xs">
@@ -155,7 +164,7 @@ export function OutputPartField({
                         </Badge>
                       )}
                     </div>
-                    <p className="truncate text-sm text-slate-600 dark:text-slate-400">
+                    <p className="truncate text-sm text-fg-secondary">
                       {part.name || 'Unnamed part'}
                     </p>
                   </div>

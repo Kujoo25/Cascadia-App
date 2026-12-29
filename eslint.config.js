@@ -8,6 +8,7 @@ import tseslint from 'typescript-eslint'
 import { MODULE_PACKAGES } from './scripts/workspaces.mjs'
 import noIndirectEffectFetch from './scripts/eslint-rules/no-indirect-effect-fetch.mjs'
 import paginatedQueryTotalOrder from './scripts/eslint-rules/paginated-query-total-order.mjs'
+import noRawPaletteClass from './scripts/eslint-rules/no-raw-palette-class.mjs'
 
 /**
  * The rules this repo writes itself, as an inline flat-config plugin.
@@ -24,6 +25,7 @@ const local = {
   rules: {
     'no-indirect-effect-fetch': noIndirectEffectFetch,
     'paginated-query-total-order': paginatedQueryTotalOrder,
+    'no-raw-palette-class': noRawPaletteClass,
   },
 }
 
@@ -120,7 +122,8 @@ export default [
       '@typescript-eslint/require-await': 'warn',
     },
   },
-  // The plain-ESM tooling: every script.
+  // The plain-ESM tooling: every script, and the one the Claude Code plugin
+  // ships.
   //
   // All of these were once matched by `'**/*.mjs'` in `ignores`. A duplicate
   // key in one of them silently discarded a rule and shipped a wrong build
@@ -134,7 +137,7 @@ export default [
   // them: duplicate keys, unused variables and undefined references are all
   // syntactic.
   {
-    files: ['scripts/**/*.mjs'],
+    files: ['scripts/**/*.mjs', 'claude-plugin/**/*.mjs'],
     ...tseslint.configs.disableTypeChecked,
     rules: {
       ...tseslint.configs.disableTypeChecked.rules,
@@ -207,6 +210,18 @@ export default [
   // contribute the plugin namespace, nothing else.
   {
     plugins: { local },
+  },
+  // UI code colours itself with the design tokens, not the stock Tailwind
+  // palette — see scripts/eslint-rules/no-raw-palette-class.mjs. Everything
+  // that renders: the web package and each module package's `src/`. The api
+  // and commons write no class names.
+  {
+    files: [
+      'cascadia-web/src/**/*.{ts,tsx}',
+      ...MODULE_PACKAGES.map((p) => `cascadia-${p}/src/**/*.{ts,tsx}`),
+    ],
+    ignores: ['**/*.test.{ts,tsx}'],
+    rules: { 'local/no-raw-palette-class': 'error' },
   },
   // Paging without a total order repeats and skips rows silently. Server code
   // only: the browser never builds a Drizzle chain, and `.offset(` on an array

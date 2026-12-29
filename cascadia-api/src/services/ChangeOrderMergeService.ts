@@ -517,8 +517,8 @@ export class ChangeOrderMergeService {
    * another change order may have released a newer one since this branch was
    * cut.
    *
-   * `baseRevision` is null when the master has no released version at all —
-   * the caller decides what to show for "current"; `newRevision` still
+   * `baseRevision` is null when the master has no version in service — the
+   * caller decides what to show for "current"; `newRevision` still
    * mirrors what the merge would mint.
    */
   private static async resolveModifiedRevision(
@@ -573,12 +573,18 @@ export class ChangeOrderMergeService {
         .limit(1)
         .then((r) => r.at(0)?.revision))
     if (!mainRevision) {
+      // Nothing in service. Usually that is a part that was never released:
+      // main tracks an item only once somebody has checked it out there, so a
+      // draft edited first on a change order arrives here, and this is its
+      // first release. Bumping the initial revision gave it B, and no A ever
+      // existed. Only a lineage that did release a version continues from it.
+      const initial = RevisionService.getInitialRevision(scheme)
+      const released = await this.formalRevisionInLineage(itemMasterId, tx)
       return {
         baseRevision: null,
-        newRevision: RevisionService.getNextRevision(
-          RevisionService.getInitialRevision(scheme),
-          scheme,
-        ),
+        newRevision: released
+          ? RevisionService.getNextRevision(initial, scheme)
+          : initial,
       }
     }
 
@@ -2157,9 +2163,12 @@ export class ChangeOrderMergeService {
                 // row - without carrying them the part's CAD and attachments are
                 // invisible on main, because listings resolve the item to the
                 // released row and look files up by it. Released, so branchless.
+                // Every file on the row is this branch's: the item was created
+                // here, and nothing else can check it out before it is released.
                 await FileService.copyFilesToItem({
                   sourceItemId: currentItem.id,
                   targetItemId: releasedItem.id,
+                  visibleOn: 'every-branch',
                   branchId: null,
                   tx,
                 })
@@ -2290,10 +2299,12 @@ export class ChangeOrderMergeService {
                   )
 
                   // Same new-row problem as the added path: a revision created
-                  // here would otherwise be released with no files at all.
+                  // here would otherwise be released with no files at all. The
+                  // row may be main's own, so only this branch's files ship.
                   await FileService.copyFilesToItem({
                     sourceItemId: currentItem.id,
                     targetItemId: releasedItem.id,
+                    visibleOn: { branchId },
                     branchId: null,
                     tx,
                   })

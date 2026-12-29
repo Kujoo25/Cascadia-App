@@ -49,6 +49,7 @@ import {
   Collapsible,
   CollapsibleContent,
   CollapsibleTrigger,
+  FieldList,
   Tabs,
   TabsContent,
   TabsList,
@@ -376,19 +377,19 @@ export function SystemElementDetail({
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="flex items-center gap-4">
           <Link to="/system-elements">
-            <Button variant="outline" size="icon">
+            <Button aria-label="Back" variant="outline" size="icon">
               <ArrowLeft className="h-4 w-4" />
             </Button>
           </Link>
           <div>
             <div className="flex items-center gap-3">
-              <h1 className="text-4xl font-bold text-slate-900 dark:text-white">
+              <h1 className="text-xl font-semibold text-fg">
                 {isCreateMode
                   ? 'Create New System Element'
                   : currentElement.itemNumber}
               </h1>
               {!isCreateMode && isLoadingVersion && (
-                <Loader2 className="h-5 w-5 animate-spin text-slate-400" />
+                <Loader2 className="h-5 w-5 animate-spin text-fg-subtle" />
               )}
               {!isCreateMode && (
                 <>
@@ -417,7 +418,7 @@ export function SystemElementDetail({
               {!isCreateMode && editLock.status?.isCheckedOut && (
                 <Badge
                   variant="outline"
-                  className="text-sm text-amber-600 dark:text-amber-400 border-amber-300 dark:border-amber-700"
+                  className="text-sm text-warning-fg border-warning-border"
                 >
                   <Lock className="h-3 w-3 mr-1" />
                   {editLock.heldByMe
@@ -426,7 +427,7 @@ export function SystemElementDetail({
                 </Badge>
               )}
             </div>
-            <p className="text-slate-600 dark:text-slate-400 mt-1">
+            <p className="text-fg-secondary mt-1">
               {isCreateMode
                 ? 'Enter the details for the new system element'
                 : `Revision ${currentElement.revision} • ${currentElement.name || 'Unnamed'}`}
@@ -538,7 +539,7 @@ export function SystemElementDetail({
                   </CardDescription>
                 </CardHeader>
                 <CardContent>
-                  <dl className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                  <FieldList className="grid grid-cols-1 md:grid-cols-2 gap-6">
                     <ViewEditText
                       label="Item Number"
                       value={
@@ -599,11 +600,11 @@ export function SystemElementDetail({
                               <ItemLink
                                 itemType="SystemElement"
                                 itemId={parent.id}
-                                className="font-mono text-blue-600 hover:underline dark:text-blue-400"
+                                className="font-mono text-accent-fg hover:underline"
                               >
                                 {parent.itemNumber}
                               </ItemLink>
-                              <span className="text-slate-600 dark:text-slate-400">
+                              <span className="text-fg-secondary">
                                 {parent.name}
                               </span>
                             </span>
@@ -630,7 +631,7 @@ export function SystemElementDetail({
                           itemLabel="system element"
                         />
                       )}
-                  </dl>
+                  </FieldList>
                 </CardContent>
               </Card>
 
@@ -680,41 +681,43 @@ export function SystemElementDetail({
                     </CollapsibleTrigger>
                   </CardHeader>
                   <CollapsibleContent>
-                    <CardContent className="space-y-3">
-                      <ViewEditStatic
-                        label="Created"
-                        value={
-                          currentElement.createdAt
-                            ? new Date(
-                                currentElement.createdAt,
-                              ).toLocaleDateString()
-                            : '-'
-                        }
-                      />
-                      <ViewEditStatic
-                        label="Last Modified"
-                        value={
-                          currentElement.modifiedAt
-                            ? new Date(
-                                currentElement.modifiedAt,
-                              ).toLocaleDateString()
-                            : '-'
-                        }
-                      />
-                      {!isCreateMode && (
-                        <>
-                          <ViewEditStatic
-                            label="Master ID"
-                            value={currentElement.masterId}
-                            mono
-                          />
-                          <ViewEditStatic
-                            label="Element ID"
-                            value={currentElement.id}
-                            mono
-                          />
-                        </>
-                      )}
+                    <CardContent>
+                      <FieldList className="space-y-3">
+                        <ViewEditStatic
+                          label="Created"
+                          value={
+                            currentElement.createdAt
+                              ? new Date(
+                                  currentElement.createdAt,
+                                ).toLocaleDateString()
+                              : '-'
+                          }
+                        />
+                        <ViewEditStatic
+                          label="Last Modified"
+                          value={
+                            currentElement.modifiedAt
+                              ? new Date(
+                                  currentElement.modifiedAt,
+                                ).toLocaleDateString()
+                              : '-'
+                          }
+                        />
+                        {!isCreateMode && (
+                          <>
+                            <ViewEditStatic
+                              label="Master ID"
+                              value={currentElement.masterId}
+                              mono
+                            />
+                            <ViewEditStatic
+                              label="Element ID"
+                              value={currentElement.id}
+                              mono
+                            />
+                          </>
+                        )}
+                      </FieldList>
                     </CardContent>
                   </CollapsibleContent>
                 </Card>
@@ -741,7 +744,7 @@ export function SystemElementDetail({
           ) : (
             <Card>
               <CardContent className="py-12 text-center">
-                <p className="text-slate-500">
+                <p className="text-fg-muted">
                   Save the system element first to manage relationships
                 </p>
               </CardContent>

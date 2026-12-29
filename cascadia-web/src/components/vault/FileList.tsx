@@ -22,7 +22,6 @@ import { isDisplayableImage } from '@cascadia/commons/vault/image-files'
 import {
   FILE_CATEGORY_DEFINITIONS,
   FILE_CATEGORY_OPTIONS,
-  FILE_CATEGORY_VALUES,
   isFileCategory,
 } from '@cascadia/commons/vault/file-categories'
 import { isPreviewable } from '@cascadia/commons/vault/preview'
@@ -52,37 +51,12 @@ import { useInvalidateResources } from '@/query'
 import { itemFilesQuery } from '@/query/options/item-files'
 import { FileCategoryMenu } from '@/components/vault/FileCategoryMenu'
 import { FilePreviewDialog } from '@/components/vault/FilePreviewDialog'
+import { orderFilesForDisplay } from '@/components/vault/file-order'
 import { FileApplicabilityPicker } from '@/components/vault/FileApplicabilityPicker'
 import { OptionConditionChips } from '@/components/variants/OptionConditionChips'
 import { Slot } from '@/ui/slot-registry'
 import { apiErrorFromResponse } from '@/api/client'
 import { downloadBlob } from '@/utils/download'
-
-/**
- * Category order comes from the shared vocabulary, not from file extensions.
- * A deployment that wants DWG before STEP changes the category definition or
- * the stored category, not this comparator.
- */
-const categoryOrderRank = (file: FileRecord): number => {
-  if (!isFileCategory(file.fileCategory)) return FILE_CATEGORY_VALUES.length
-  return FILE_CATEGORY_VALUES.indexOf(file.fileCategory)
-}
-
-const compareFilesForDisplay = (a: FileRecord, b: FileRecord): number => {
-  // The primary file is the one the user cares about, whatever the CAD system.
-  if (Boolean(a.isPrimaryModel) !== Boolean(b.isPrimaryModel)) {
-    return a.isPrimaryModel ? -1 : 1
-  }
-
-  const rank = categoryOrderRank(a) - categoryOrderRank(b)
-  if (rank !== 0) return rank
-
-  const version = b.fileVersion - a.fileVersion
-  if (version !== 0) return version
-  const uploaded = String(b.uploadedAt).localeCompare(String(a.uploadedAt))
-  if (uploaded !== 0) return uploaded
-  return String(a.originalFileName).localeCompare(String(b.originalFileName))
-}
 
 export interface FileRecord {
   id: string
@@ -103,6 +77,8 @@ export interface FileRecord {
   categorySource?: string
   isPrimaryModel?: boolean
   isItemThumbnail?: boolean
+  /** The file this one was derived from. */
+  derivativeSourceFileId?: string | null
 }
 
 interface FileListProps {
@@ -174,7 +150,8 @@ export function FileList({
         applicabilityMatches(file.applicability, selectedMake.selections),
       )
     : files
-  const orderedFiles = effectiveFiles.slice().sort(compareFilesForDisplay)
+  const { files: orderedFiles, primaryIds } =
+    orderFilesForDisplay(effectiveFiles)
 
   const loadFiles = () => invalidate('files')
 
@@ -363,7 +340,7 @@ export function FileList({
   const getFileIcon = (mimeType: string, fileCategory?: string) => {
     // Check file category first (more specific)
     if (fileCategory === 'cad_model')
-      return <Box className="w-4 h-4 text-blue-500" />
+      return <Box className="w-4 h-4 text-accent-fg" />
     if (fileCategory === 'drawing')
       return <FileText className="w-4 h-4 text-purple-500" />
 
@@ -380,7 +357,9 @@ export function FileList({
   }
 
   const getCategoryBadge = (file: FileRecord) => {
-    const primary = file.isPrimaryModel ? (
+    // Not the stored flag: the converter puts that on the GLB, and the list
+    // marks the file the GLB was made from.
+    const primary = primaryIds.has(file.id) ? (
       <Badge variant="success" className="text-xs">
         Primary
       </Badge>
@@ -429,7 +408,7 @@ export function FileList({
   if (loading) {
     return (
       <div className={cn('text-center py-8', className)}>
-        <p className="text-slate-600 dark:text-slate-400">Loading files...</p>
+        <p className="text-fg-secondary">Loading files...</p>
       </div>
     )
   }
@@ -437,7 +416,7 @@ export function FileList({
   if (error) {
     return (
       <div className={cn('text-center py-8', className)}>
-        <p className="text-red-600 dark:text-red-400">Error: {error}</p>
+        <p className="text-danger-fg">Error: {error}</p>
         <Button onClick={loadFiles} className="mt-4">
           Retry
         </Button>
@@ -448,10 +427,8 @@ export function FileList({
   if (files.length === 0) {
     return (
       <div className={cn('text-center py-8', className)}>
-        <FileIcon className="w-16 h-16 mx-auto mb-4 text-slate-300 dark:text-slate-600" />
-        <p className="text-slate-600 dark:text-slate-400">
-          No files attached to this item
-        </p>
+        <FileIcon className="w-16 h-16 mx-auto mb-4 text-fg-subtle" />
+        <p className="text-fg-secondary">No files attached to this item</p>
       </div>
     )
   }
@@ -472,7 +449,7 @@ export function FileList({
         return (
           <button
             type="button"
-            className="rounded p-1 -m-1 text-slate-500 transition-colors hover:bg-slate-100 hover:text-blue-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-blue-400"
+            className="rounded p-1 -m-1 text-fg-muted transition-colors hover:bg-surface-muted hover:text-accent-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             onClick={(event) => {
               event.stopPropagation()
               handlePreview(file)
@@ -497,9 +474,7 @@ export function FileList({
         return (
           <div className="space-y-1">
             <div className="flex items-center gap-2">
-              <p className="font-medium text-slate-900 dark:text-white">
-                {file.originalFileName}
-              </p>
+              <p className="font-medium text-fg">{file.originalFileName}</p>
               {getCategoryBadge(file)}
               {file.isItemThumbnail && (
                 <Badge variant="secondary" className="text-xs">
@@ -508,7 +483,7 @@ export function FileList({
               )}
             </div>
             {file.metadata?.description && (
-              <p className="text-xs text-slate-600 dark:text-slate-400">
+              <p className="text-xs text-fg-secondary">
                 {file.metadata.description}
               </p>
             )}
@@ -527,9 +502,7 @@ export function FileList({
       cell: ({ getValue }) => {
         const bytes = getValue() as number
         return (
-          <span className="text-slate-600 dark:text-slate-400">
-            {formatFileSize(bytes)}
-          </span>
+          <span className="text-fg-secondary">{formatFileSize(bytes)}</span>
         )
       },
     },
@@ -550,7 +523,7 @@ export function FileList({
               const applicability = row.original.applicability
               if (!applicability) {
                 return (
-                  <span className="text-xs text-slate-500">All executions</span>
+                  <span className="text-xs text-fg-muted">All executions</span>
                 )
               }
               return (
@@ -561,7 +534,7 @@ export function FileList({
                       className="flex items-center gap-1"
                     >
                       {index > 0 && (
-                        <span className="text-[10px] font-medium text-slate-400">
+                        <span className="text-[10px] font-medium text-fg-subtle">
                           OR
                         </span>
                       )}
@@ -588,12 +561,10 @@ export function FileList({
       cell: ({ row }) => {
         const file = row.original
         return (
-          <span className="text-slate-600 dark:text-slate-400">
+          <span className="text-fg-secondary">
             v{file.fileVersion}
             {file.isLatestVersion && (
-              <span className="ml-2 text-xs text-green-600 dark:text-green-400">
-                (latest)
-              </span>
+              <span className="ml-2 text-xs text-success-fg">(latest)</span>
             )}
           </span>
         )
@@ -607,9 +578,7 @@ export function FileList({
       cell: ({ getValue }) => {
         const dateString = getValue() as string
         return (
-          <p className="text-sm text-slate-600 dark:text-slate-400">
-            {formatDate(dateString)}
-          </p>
+          <p className="text-sm text-fg-secondary">{formatDate(dateString)}</p>
         )
       },
     },
@@ -627,14 +596,14 @@ export function FileList({
         const isCheckedOut = getValue() as boolean
         if (isCheckedOut) {
           return (
-            <div className="flex items-center gap-1 text-amber-600 dark:text-amber-400">
+            <div className="flex items-center gap-1 text-warning-fg">
               <Lock className="w-3 h-3" />
               <span className="text-xs">Checked Out</span>
             </div>
           )
         }
         return (
-          <div className="flex items-center gap-1 text-green-600 dark:text-green-400">
+          <div className="flex items-center gap-1 text-success-fg">
             <Unlock className="w-3 h-3" />
             <span className="text-xs">Available</span>
           </div>
@@ -695,9 +664,7 @@ export function FileList({
                 ? 'Remove as thumbnail'
                 : 'Use as item thumbnail'
             }
-            className={cn(
-              file.isItemThumbnail && 'text-blue-600 dark:text-blue-400',
-            )}
+            className={cn(file.isItemThumbnail && 'text-accent-fg')}
           >
             <ImageIcon className="w-4 h-4" />
           </Button>
@@ -737,7 +704,7 @@ export function FileList({
                 size="icon"
                 onClick={() => handleForceUnlock(file.id)}
                 title="Force Unlock (Admin)"
-                className="text-red-600 dark:text-red-400 hover:text-red-700 dark:hover:text-red-300"
+                className="text-danger-fg hover:text-danger-fg"
               >
                 <Unlock className="w-4 h-4" />
               </Button>
@@ -763,11 +730,12 @@ export function FileList({
     <div className={cn('space-y-3', className)}>
       {optionModel && activeMakes.length > 0 && (
         <div className="flex items-center justify-end gap-2">
-          <span className="text-xs text-slate-500 dark:text-slate-400">
-            Show files for
-          </span>
+          <span className="text-xs text-fg-muted">Show files for</span>
           <Select value={selectedMakeCode} onValueChange={setSelectedMakeCode}>
-            <SelectTrigger className="h-8 w-56 text-sm">
+            <SelectTrigger
+              aria-label="Show files for"
+              className="h-8 w-56 text-sm"
+            >
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
